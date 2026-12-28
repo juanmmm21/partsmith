@@ -32,7 +32,8 @@ def test_templates_print_well_at_every_extreme(
     workshop: Workshop, name: str, params: dict[str, ParamValue]
 ) -> None:
     report = workshop.make_from_template(name, params).report
-    assert [f.message for f in report.findings if f.severity is not Severity.OK] == []
+    fine = (Severity.OK, Severity.NOTE)
+    assert [f.message for f in report.findings if f.severity not in fine] == []
 
 
 def test_the_files_are_what_they_say(workshop: Workshop) -> None:

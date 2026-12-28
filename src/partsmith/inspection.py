@@ -234,6 +234,15 @@ def check_fits(
             findings.append(_error("fit", f"there is no component called {fit.component!r}"))
         else:
             findings.append(_check_fit(shape, holes, fit, known, z_offset))
+            if known.approximate:
+                findings.append(
+                    Finding(
+                        check="fit",
+                        severity=Severity.NOTE,
+                        message=f"measure your {known.title} before printing. "
+                        f"The catalogue is only approximate here: {known.approximate}",
+                    )
+                )
     return findings
 
 
@@ -275,8 +284,7 @@ def _check_fit(
                 at=_point(at),
             )
     fastened = " and its screws line up" if fit.fasten and known.holes else ""
-    note = f" (approximate in the catalogue: {known.approximate})" if known.approximate else ""
-    return _ok("fit", f"the {known.title} fits{fastened}{note}")
+    return _ok("fit", f"the {known.title} fits{fastened}")
 
 
 def _common_volume(shape: Any, solid: Any) -> float:

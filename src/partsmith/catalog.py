@@ -132,8 +132,8 @@ COMPONENTS: dict[str, Component] = {
             ),
             holes=(),
             source="Espressif ESP32-DevKitC V4 getting started guide, board dimensions",
-            approximate="heights, and the USB connector and antenna widths; other 'ESP32 dev "
-            "boards' have different sizes",
+            approximate="heights and the USB and antenna widths. Boards sold as 'ESP32 dev board' "
+            "come in other sizes",
             mount_z=11.0,
         ),
         Component(
