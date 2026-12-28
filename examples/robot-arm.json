@@ -1,0 +1,634 @@
+{
+  "title": "Desktop robot arm",
+  "request": "I want to build a robot arm",
+  "goals": [
+    {
+      "id": "reach",
+      "what": "Reach from the shoulder axis to the tip of the gripper",
+      "least": 250,
+      "unit": "mm",
+      "assumed": true
+    },
+    {
+      "id": "payload",
+      "what": "Weight it lifts with the arm stretched out",
+      "least": 100,
+      "unit": "g",
+      "assumed": true
+    }
+  ],
+  "questions": [
+    {
+      "id": "place",
+      "ask": "Where will the arm stand?",
+      "fallback": "on a desk, with the base clamped or screwed down"
+    },
+    {
+      "id": "reach",
+      "ask": "How far does it have to reach?",
+      "fallback": "250 mm from the shoulder"
+    },
+    {
+      "id": "payload",
+      "ask": "What is the heaviest thing it has to lift?",
+      "fallback": "100 g"
+    },
+    {
+      "id": "tool",
+      "ask": "What does it have to hold with?",
+      "fallback": "a two-finger gripper"
+    }
+  ],
+  "components": [
+    {
+      "id": "st3215",
+      "title": "ST3215 bus servo, 12 V",
+      "kind": "servo",
+      "frame": "length along X, shaft along Z at X = -12.5, driven horn towards +Z and idler horn towards -Z",
+      "solids": [
+        {
+          "kind": "box",
+          "at": [
+            0,
+            0,
+            4.1
+          ],
+          "size": [
+            45.22,
+            24.72,
+            29.0
+          ]
+        },
+        {
+          "kind": "box",
+          "at": [
+            7.715,
+            0,
+            0.7
+          ],
+          "size": [
+            29.47,
+            24.4,
+            3.4
+          ]
+        },
+        {
+          "kind": "box",
+          "at": [
+            7.69,
+            0,
+            33.1
+          ],
+          "size": [
+            29.42,
+            24.3,
+            2.15
+          ]
+        },
+        {
+          "kind": "box",
+          "at": [
+            9.12,
+            0,
+            35.25
+          ],
+          "size": [
+            24.78,
+            13.9,
+            0.45
+          ]
+        },
+        {
+          "kind": "cylinder",
+          "at": [
+            -12.5,
+            0,
+            2.8
+          ],
+          "diameter": 10.0,
+          "height": 1.3
+        },
+        {
+          "kind": "cylinder",
+          "at": [
+            -12.5,
+            0,
+            0.55
+          ],
+          "diameter": 19.2,
+          "height": 3.35
+        },
+        {
+          "kind": "cylinder",
+          "at": [
+            -12.5,
+            0,
+            0
+          ],
+          "diameter": 6.0,
+          "height": 0.55
+        },
+        {
+          "kind": "cylinder",
+          "at": [
+            -12.5,
+            0,
+            33.1
+          ],
+          "diameter": 10.6,
+          "height": 2.2
+        },
+        {
+          "kind": "cylinder",
+          "at": [
+            -12.5,
+            0,
+            35.3
+          ],
+          "diameter": 19.2,
+          "height": 2.5
+        }
+      ],
+      "holes": [
+        {
+          "x": -4.2,
+          "y": -10.25,
+          "diameter": 1.6
+        },
+        {
+          "x": -4.2,
+          "y": 10.25,
+          "diameter": 1.6
+        },
+        {
+          "x": 16.5,
+          "y": -10.25,
+          "diameter": 1.6
+        },
+        {
+          "x": 16.5,
+          "y": 10.25,
+          "diameter": 1.6
+        }
+      ],
+      "mount_z": 34.35,
+      "trust": "datasheet",
+      "source": "Waveshare ST3215 drawing and STEP model (files.waveshare.com, ST3215-2D and ST3215-3D)",
+      "approximate": "the cable plugs and the bend of the cables are not included. The four holes are the ones on the driven side; on the idler side the far pair is 3.75 mm further out"
+    },
+    {
+      "id": "servo-driver-esp32",
+      "title": "Waveshare Servo Driver with ESP32",
+      "kind": "board",
+      "frame": "length along X, centred on the circuit board, power jack towards -X, display up; USB-C towards -Y near +X; servo connectors open upwards",
+      "solids": [
+        {
+          "kind": "box",
+          "at": [
+            0,
+            0,
+            2.3
+          ],
+          "size": [
+            65.0,
+            30.02,
+            1.6
+          ]
+        },
+        {
+          "kind": "box",
+          "at": [
+            0.35,
+            -0.34,
+            0
+          ],
+          "size": [
+            16.32,
+            18.62,
+            2.3
+          ]
+        },
+        {
+          "kind": "box",
+          "at": [
+            0.33,
+            2.34,
+            1.85
+          ],
+          "size": [
+            17.7,
+            25.2,
+            0.45
+          ]
+        },
+        {
+          "kind": "box",
+          "at": [
+            -27.62,
+            0.08,
+            3.9
+          ],
+          "size": [
+            11.56,
+            9.5,
+            7.3
+          ]
+        },
+        {
+          "kind": "box",
+          "at": [
+            -15.87,
+            11.65,
+            1.1
+          ],
+          "size": [
+            11.02,
+            5.02,
+            8.5
+          ]
+        },
+        {
+          "kind": "box",
+          "at": [
+            -15.87,
+            -11.53,
+            1.1
+          ],
+          "size": [
+            11.02,
+            5.02,
+            8.5
+          ]
+        },
+        {
+          "kind": "box",
+          "at": [
+            7.25,
+            7.51,
+            3.9
+          ],
+          "size": [
+            30.02,
+            11.52,
+            1.27
+          ]
+        },
+        {
+          "kind": "box",
+          "at": [
+            19.76,
+            -11.735,
+            2.98
+          ],
+          "size": [
+            9.6,
+            7.55,
+            4.18
+          ]
+        },
+        {
+          "kind": "box",
+          "at": [
+            -1.25,
+            -10.99,
+            3.9
+          ],
+          "size": [
+            13.02,
+            5.02,
+            2.0
+          ]
+        },
+        {
+          "kind": "box",
+          "at": [
+            29.3,
+            0.01,
+            3.4
+          ],
+          "size": [
+            4.52,
+            16.42,
+            2.56
+          ]
+        },
+        {
+          "kind": "box",
+          "at": [
+            -12.3,
+            -4.3,
+            3.9
+          ],
+          "size": [
+            4.42,
+            4.02,
+            2.0
+          ]
+        }
+      ],
+      "holes": [
+        {
+          "x": -29,
+          "y": -11.5,
+          "diameter": 2.75
+        },
+        {
+          "x": -29,
+          "y": 11.5,
+          "diameter": 2.75
+        },
+        {
+          "x": 29,
+          "y": -11.5,
+          "diameter": 2.75
+        },
+        {
+          "x": 29,
+          "y": 11.5,
+          "diameter": 2.75
+        }
+      ],
+      "mount_z": 2.3,
+      "trust": "datasheet",
+      "source": "Waveshare Servo Driver with ESP32 STEP model; outline and holes also in its documentation",
+      "approximate": "small parts up to 2.2 mm above the board and 1.3 mm below it are left out, and so are the plugs"
+    },
+    {
+      "id": "gst60a12",
+      "title": "Mean Well GST60A12-P1J, 12 V 5 A adaptor",
+      "kind": "supply",
+      "frame": "length along X, lying on its large face; mains inlet at one end and the 1 m output cable at the other",
+      "solids": [
+        {
+          "kind": "box",
+          "at": [
+            0,
+            0,
+            0
+          ],
+          "size": [
+            125,
+            50,
+            31.5
+          ]
+        }
+      ],
+      "trust": "datasheet",
+      "source": "Mean Well GST60A specification of 2024-10-30, GST60A12, tolerance ±1 mm",
+      "approximate": "the cables and the mains plug are not included"
+    }
+  ],
+  "datasheets": [
+    {
+      "component": "st3215",
+      "title": "ST3215 bus servo, 12 V",
+      "mass_g": {
+        "value": 55,
+        "trust": "typical",
+        "source": "Feetech STS3215 specification of 2020-04-10, written for the 7.4 V version in the same case",
+        "spread": 1
+      },
+      "idle_ma": {
+        "value": 30,
+        "trust": "typical",
+        "source": "standby current quoted by distributors of the 12 V version"
+      },
+      "peak_ma": {
+        "value": 2700,
+        "trust": "datasheet",
+        "source": "Waveshare ST3215 documentation, 12 V column (docs.waveshare.com/ST3215_Servo), stall current"
+      },
+      "pins": [
+        {
+          "name": "A GND",
+          "role": "ground"
+        },
+        {
+          "name": "A VCC",
+          "role": "power-in",
+          "low_volts": {
+            "value": 6,
+            "trust": "datasheet",
+            "source": "Waveshare ST3215 documentation, 12 V column (docs.waveshare.com/ST3215_Servo)"
+          },
+          "high_volts": {
+            "value": 12.6,
+            "trust": "datasheet",
+            "source": "Waveshare ST3215 documentation, 12 V column (docs.waveshare.com/ST3215_Servo)"
+          }
+        },
+        {
+          "name": "A DATA",
+          "role": "bidirectional",
+          "caution": "half-duplex serial bus at 1 Mbps shared by every servo; each one needs its own ID"
+        },
+        {
+          "name": "B GND",
+          "role": "ground"
+        },
+        {
+          "name": "B VCC",
+          "role": "power-out",
+          "low_volts": {
+            "value": 6,
+            "trust": "datasheet",
+            "source": "Waveshare ST3215 documentation, 12 V column (docs.waveshare.com/ST3215_Servo)"
+          },
+          "high_volts": {
+            "value": 12.6,
+            "trust": "datasheet",
+            "source": "Waveshare ST3215 documentation, 12 V column (docs.waveshare.com/ST3215_Servo)"
+          },
+          "max_ma": {
+            "value": 3000,
+            "trust": "typical",
+            "source": "Molex rates its 5263/5264 terminals at 3 A with AWG 22 wire, as listed by distributors"
+          }
+        },
+        {
+          "name": "B DATA",
+          "role": "bidirectional",
+          "caution": "half-duplex serial bus at 1 Mbps shared by every servo; each one needs its own ID"
+        }
+      ],
+      "actuator": {
+        "volts": 12,
+        "stall_torque": {
+          "value": 2.942,
+          "trust": "datasheet",
+          "source": "Waveshare ST3215 documentation, 12 V column (docs.waveshare.com/ST3215_Servo), 30 kg·cm"
+        },
+        "rated_torque": {
+          "value": 0.981,
+          "trust": "datasheet",
+          "source": "Waveshare ST3215 documentation, 12 V column (docs.waveshare.com/ST3215_Servo), 10 kg·cm"
+        },
+        "rated_ma": {
+          "value": 900,
+          "trust": "datasheet",
+          "source": "Waveshare ST3215 documentation, 12 V column (docs.waveshare.com/ST3215_Servo)"
+        },
+        "speed": {
+          "value": 270,
+          "trust": "datasheet",
+          "source": "Waveshare ST3215 documentation, 12 V column (docs.waveshare.com/ST3215_Servo), 0.222 s per 60°"
+        },
+        "travel": {
+          "value": 360,
+          "trust": "datasheet",
+          "source": "Waveshare ST3215 documentation, 12 V column (docs.waveshare.com/ST3215_Servo), no mechanical stop"
+        }
+      }
+    },
+    {
+      "component": "servo-driver-esp32",
+      "title": "Waveshare Servo Driver with ESP32",
+      "mass_g": {
+        "value": 21,
+        "trust": "typical",
+        "source": "weight on the Waveshare product page, which may include packing"
+      },
+      "idle_ma": {
+        "value": 60,
+        "trust": "typical",
+        "source": "estimate for the ESP32, display and lights, seen from 12 V"
+      },
+      "peak_ma": {
+        "value": 200,
+        "trust": "typical",
+        "source": "estimate for Wi-Fi bursts with display and lights on, seen from 12 V"
+      },
+      "pins": [
+        {
+          "name": "VIN+",
+          "role": "power-in",
+          "low_volts": {
+            "value": 6,
+            "trust": "datasheet",
+            "source": "Waveshare Servo Driver with ESP32 documentation (docs.waveshare.com/Servo_Driver_with_ESP32)"
+          },
+          "high_volts": {
+            "value": 12,
+            "trust": "datasheet",
+            "source": "Waveshare Servo Driver with ESP32 documentation (docs.waveshare.com/Servo_Driver_with_ESP32)"
+          },
+          "caution": "5.5 × 2.1 mm jack, centre positive; it feeds the servos directly, so it has to be the voltage of the servos. The maker gives no current limit"
+        },
+        {
+          "name": "VIN-",
+          "role": "ground"
+        },
+        {
+          "name": "S1 GND",
+          "role": "ground"
+        },
+        {
+          "name": "S1 VCC",
+          "role": "power-out",
+          "max_ma": {
+            "value": 3000,
+            "trust": "typical",
+            "source": "Molex rates its 5263/5264 terminals at 3 A with AWG 22 wire, as listed by distributors"
+          },
+          "caution": "straight from the power jack: the board does not regulate or limit it"
+        },
+        {
+          "name": "S1 DATA",
+          "role": "bidirectional",
+          "caution": "driven by GPIO18 (receive) and GPIO19 (transmit) through a half-duplex buffer; both bus connectors share it"
+        },
+        {
+          "name": "S2 GND",
+          "role": "ground"
+        },
+        {
+          "name": "S2 VCC",
+          "role": "power-out",
+          "max_ma": {
+            "value": 3000,
+            "trust": "typical",
+            "source": "Molex rates its 5263/5264 terminals at 3 A with AWG 22 wire, as listed by distributors"
+          },
+          "caution": "straight from the power jack: the board does not regulate or limit it"
+        },
+        {
+          "name": "S2 DATA",
+          "role": "bidirectional",
+          "caution": "driven by GPIO18 (receive) and GPIO19 (transmit) through a half-duplex buffer; both bus connectors share it"
+        }
+      ]
+    },
+    {
+      "component": "gst60a12",
+      "title": "Mean Well GST60A12-P1J",
+      "mass_g": {
+        "value": 305,
+        "trust": "datasheet",
+        "source": "Mean Well GST60A specification of 2024-10-30, GST60A12"
+      },
+      "pins": [
+        {
+          "name": "+12V",
+          "role": "power-out",
+          "low_volts": {
+            "value": 11.64,
+            "trust": "datasheet",
+            "source": "Mean Well GST60A specification of 2024-10-30, GST60A12, 12 V ±3 %"
+          },
+          "high_volts": {
+            "value": 12.36,
+            "trust": "datasheet",
+            "source": "Mean Well GST60A specification of 2024-10-30, GST60A12, 12 V ±3 %"
+          },
+          "max_ma": {
+            "value": 5000,
+            "trust": "datasheet",
+            "source": "Mean Well GST60A specification of 2024-10-30, GST60A12"
+          },
+          "caution": "centre of the 5.5 × 2.1 mm plug; above 105 % it cuts out and retries"
+        },
+        {
+          "name": "GND",
+          "role": "ground"
+        }
+      ]
+    }
+  ],
+  "units": [
+    {
+      "id": "base-servo",
+      "component": "st3215",
+      "purpose": "turns the arm on its base"
+    },
+    {
+      "id": "shoulder-servo",
+      "component": "st3215",
+      "purpose": "raises the upper arm"
+    },
+    {
+      "id": "elbow-servo",
+      "component": "st3215",
+      "purpose": "folds the forearm"
+    },
+    {
+      "id": "wrist-servo",
+      "component": "st3215",
+      "purpose": "keeps the gripper level"
+    },
+    {
+      "id": "gripper-servo",
+      "component": "st3215",
+      "purpose": "opens and closes the gripper"
+    },
+    {
+      "id": "board",
+      "component": "servo-driver-esp32",
+      "purpose": "runs the firmware and talks to the servos"
+    },
+    {
+      "id": "supply",
+      "component": "gst60a12",
+      "purpose": "feeds the board and, through it, the servos"
+    }
+  ]
+}
