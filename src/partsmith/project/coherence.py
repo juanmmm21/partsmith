@@ -9,16 +9,26 @@ from __future__ import annotations
 from collections import Counter
 from collections.abc import Iterable, Iterator
 
-from partsmith.catalog import COMPONENTS
+from partsmith.catalog import COMPONENTS, Component
 from partsmith.models import Severity
-from partsmith.project.models import Issue, Project, Stage
+from partsmith.project.models import Datasheet, Fact, Issue, Project, Stage, Trust
+
+
+def known_components(project: Project) -> dict[str, Component]:
+    """Las medidas a las que puede referirse una unidad: las del catálogo y las del proyecto.
+
+    Si un nombre está en los dos sitios manda el catálogo, y la comprobación lo da por error.
+    """
+    return {own.id: own.as_component() for own in project.components} | COMPONENTS
 
 
 def check_coherence(project: Project) -> list[Issue]:
     return [
         *_names(project),
         *_questions(project),
+        *_components(project),
         *_units(project),
+        *_unverified(project),
         *_tree(project),
         *_actuators(project),
         *_wires(project),
@@ -55,6 +65,7 @@ def _names(project: Project) -> Iterator[Issue]:
         "joint": [joint.id for joint in project.joints],
         "goal": [goal.id for goal in project.goals],
         "question": [question.id for question in project.questions],
+        "component": [own.id for own in project.components],
         "datasheet": [sheet.component for sheet in project.datasheets],
         "step": [step.id for step in project.steps],
         "trial": [trial.id for trial in project.trials],
@@ -78,14 +89,63 @@ def _questions(project: Project) -> Iterator[Issue]:
             yield _error(f"this has to be answered first: {question.ask}", question.id)
 
 
+def _components(project: Project) -> Iterator[Issue]:
+    for own in project.components:
+        if own.id in COMPONENTS:
+            yield _error(
+                f"the catalogue already has the measurements of {own.id!r}: "
+                "use those, or another name if yours is a different one",
+                own.id,
+            )
+
+
+def _unverified(project: Project) -> Iterator[Issue]:
+    """Lo que habrá que medir o confirmar, una línea por componente que se use."""
+    sheets = {sheet.component: sheet for sheet in project.datasheets}
+    known = known_components(project)
+    for name in dict.fromkeys(unit.component for unit in project.units):
+        if name in known and known[name].approximate:
+            yield _issue(
+                Severity.NOTE,
+                f"measure your {known[name].title} before printing, this is only approximate: "
+                f"{known[name].approximate}",
+                name,
+            )
+        usual = _usual_figures(sheets[name]) if name in sheets else []
+        if usual:
+            yield _issue(
+                Severity.NOTE,
+                f"{name}: no datasheet confirms {', '.join(usual)}; these are the usual values",
+                name,
+            )
+
+
+def _usual_figures(sheet: Datasheet) -> list[str]:
+    figures: list[tuple[str, object]] = [
+        *((name, getattr(sheet, name)) for name in Datasheet.model_fields),
+        *(
+            (f"{name} of {pin.name}", getattr(pin, name))
+            for pin in sheet.pins
+            for name in type(pin).model_fields
+        ),
+    ]
+    if sheet.actuator is not None:
+        actuator = sheet.actuator
+        figures += [(name, getattr(actuator, name)) for name in type(actuator).model_fields]
+    return [
+        name for name, fact in figures if isinstance(fact, Fact) and fact.trust is Trust.TYPICAL
+    ]
+
+
 def _units(project: Project) -> Iterator[Issue]:
     sheets = {sheet.component for sheet in project.datasheets}
     units = {unit.id for unit in project.units}
+    known = known_components(project)
     for unit in project.units:
-        if unit.component not in COMPONENTS:
+        if unit.component not in known:
             yield _error(
-                f"{unit.id} is a {unit.component!r}, which is not in the catalogue: "
-                "its measurements are needed to make room for it",
+                f"{unit.id} is a {unit.component!r}, which is not in the catalogue "
+                "or in the project: its measurements are needed to make room for it",
                 unit.id,
             )
         if unit.component not in sheets:

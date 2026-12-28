@@ -15,6 +15,9 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
 
 
+Kind = Literal["board", "servo", "camera", "sensor", "supply", "other"]
+
+
 @dataclass(frozen=True, slots=True)
 class Box:
     """Caja centrada en (x, y) que arranca en z."""
@@ -51,7 +54,7 @@ class Component:
 
     name: str
     title: str
-    kind: Literal["board", "servo", "camera", "sensor"]
+    kind: Kind
     frame: str
     solids: tuple[Box | Cylinder, ...]
     holes: tuple[MountHole, ...]

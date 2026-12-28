@@ -5,14 +5,16 @@ El brazo es un borrador para probar la forma del documento. Nadie ha calculado a
 
 from __future__ import annotations
 
+import math
 from typing import Any
 
 import pytest
 from pydantic import ValidationError
 
+from partsmith.catalog import COMPONENTS, MountHole
 from partsmith.models import Severity
-from partsmith.project.coherence import check_coherence
-from partsmith.project.models import Project, Stage
+from partsmith.project.coherence import check_coherence, known_components
+from partsmith.project.models import OwnComponent, Project, Stage
 from partsmith.project.stages import STAGES, fingerprints, outdated
 
 
@@ -43,6 +45,7 @@ def arm() -> dict[str, Any]:
                     {"name": "gnd", "role": "ground"},
                 ],
                 "actuator": {
+                    "volts": 5,
                     "stall_torque": fact(0.15),
                     "speed": fact(500),
                     "travel": fact(180),
@@ -142,9 +145,90 @@ def problems(document: dict[str, Any]) -> list[str]:
 def test_an_arm_fits_in_the_document() -> None:
     project = Project.model_validate(arm())
     assert Project.model_validate_json(project.model_dump_json()) == project
-    (issue,) = check_coherence(project)
-    assert (issue.severity, issue.about) == (Severity.NOTE, ("mount",))
-    assert "going on with 'screwed'" in issue.message
+    issues = check_coherence(project)
+    assert {issue.severity for issue in issues} == {Severity.NOTE}
+    assert issues[0].about == ("mount",)
+    assert "going on with 'screwed'" in issues[0].message
+
+
+def test_figures_nobody_confirms_are_named_once_per_component() -> None:
+    document = arm()
+    sheet = document["datasheets"][0]
+    sheet["mass_g"]["trust"] = "measured"
+    sheet["pins"][1]["max_ma"] = fact(700)
+    issues = check_coherence(Project.model_validate(document))
+    notes = [issue.message for issue in issues if issue.about == ("sg90",)]
+    assert len(notes) == 2
+    assert "measure your SG90 micro servo before printing" in notes[0]
+    assert notes[1] == (
+        "sg90: no datasheet confirms peak_ma, max_ma of vcc, stall_torque, speed, travel; "
+        "these are the usual values"
+    )
+
+
+def flux() -> dict[str, Any]:
+    return {
+        "id": "flux",
+        "title": "Flux board",
+        "kind": "board",
+        "frame": "length along X",
+        "solids": [
+            {"kind": "box", "at": [1, 0, 0], "size": [40, 20, 2]},
+            {"kind": "cylinder", "at": [0, 5, 2], "diameter": 6, "height": 3},
+        ],
+        "holes": [{"x": 15, "y": 0, "diameter": 3}],
+        "mount_z": 1,
+        "trust": "datasheet",
+        "source": "its drawing",
+    }
+
+
+def test_a_component_of_the_project_needs_no_catalogue() -> None:
+    document = arm()
+    document["units"][0]["component"] = "flux"
+    document["datasheets"][1]["component"] = "flux"
+    document["components"] = [flux()]
+    assert problems(document) == []
+    own = known_components(Project.model_validate(document))["flux"]
+    assert own.bounds == ((-19, -10, 0), (21, 10, 5))
+    assert (own.holes, own.mount_z) == ((MountHole(15, 0, 3),), 1)
+    assert own.solid().val().Volume() == pytest.approx(1600 + math.pi * 9 * 3)
+
+
+def test_measurements_live_in_one_place() -> None:
+    document = arm()
+    document["components"] = [flux() | {"id": "sg90"}, flux(), flux()]
+    assert problems(document) == [
+        "there is more than one component called 'flux'",
+        "the catalogue already has the measurements of 'sg90': "
+        "use those, or another name if yours is a different one",
+    ]
+    project = Project.model_validate(document)
+    assert known_components(project)["sg90"] is COMPONENTS["sg90"]
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        ({"solids": []}, "at least 1"),
+        ({"solids": [{"kind": "box", "at": [0, 0, 1], "size": [1, 1, 1]}]}, "is at 1"),
+        ({"solids": [{"kind": "box", "at": [0, 9, 0], "size": [1, 1, 1]}]}, "inside the outline"),
+        ({"solids": [{"kind": "box", "at": [9, 0, 0], "size": [1, 1, 1]}]}, "inside the outline"),
+        ({"solids": [{"kind": "box", "at": [0, 0, 0], "size": [1, 0, 1]}]}, "greater than 0"),
+        ({"trust": "typical"}, "have to say in `approximate`"),
+        ({"source": ""}, "at least 1 character"),
+    ],
+)
+def test_unusable_measurements_do_not_get_in(change: dict[str, Any], message: str) -> None:
+    with pytest.raises(ValidationError, match=message):
+        OwnComponent.model_validate(flux() | change)
+
+
+def test_a_motor_cannot_be_rated_above_its_stall_torque() -> None:
+    document = arm()
+    document["datasheets"][0]["actuator"]["rated_torque"] = fact(0.2)
+    with pytest.raises(ValidationError, match="greater than the stall torque"):
+        Project.model_validate(document)
 
 
 def test_an_empty_project_has_nothing_to_contradict() -> None:
@@ -229,6 +313,7 @@ def test_impossible_entries_do_not_get_in(section: str, change: dict[str, Any]) 
 @pytest.mark.parametrize(
     ("section", "change", "redone"),
     [
+        ("components", {"mount_z": 2}, " ".join(STAGES)),
         ("trials", {"expect": "Closed"}, "coherence build"),
         ("offers", {"price": "4.00"}, "coherence shopping"),
         ("goals", {"least": 300}, "coherence loads power firmware shopping build"),
@@ -240,7 +325,7 @@ def test_impossible_entries_do_not_get_in(section: str, change: dict[str, Any]) 
 def test_a_change_redoes_what_depends_on_it(
     section: str, change: dict[str, Any], redone: str
 ) -> None:
-    document = arm()
+    document = arm() | {"components": [flux()]}
     before = Project.model_validate(document)
     document[section][0].update(change)
     assert outdated(before, Project.model_validate(document)) == tuple(redone.split())

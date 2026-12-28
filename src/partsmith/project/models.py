@@ -13,6 +13,7 @@ from typing import Annotated, Literal, Self
 
 from pydantic import Field, HttpUrl, model_validator
 
+from partsmith.catalog import Box, Component, Cylinder, Kind, MountHole
 from partsmith.models import Millimetres, Model, Severity
 
 Id = Annotated[str, Field(pattern=r"^[a-z][a-z0-9-]{0,39}$")]
@@ -20,6 +21,7 @@ Line = Annotated[str, Field(min_length=1, max_length=200)]
 Text = Annotated[str, Field(min_length=1, max_length=4000)]
 Number = Annotated[float, Field(allow_inf_nan=False)]
 Point = tuple[Millimetres, Millimetres, Millimetres]
+Length = Annotated[float, Field(gt=0, le=2000, allow_inf_nan=False)]
 
 
 # --- hojas de datos ------------------------------------------------------------------------------
@@ -63,11 +65,25 @@ class PinSheet(Model):
 
 
 class ActuatorSheet(Model):
-    """Par de bloqueo en N·m, velocidad sin carga en °/s y recorrido en grados."""
+    """Pares en N·m, velocidad sin carga en °/s y recorrido en grados, todo a `volts`.
 
+    El par de bloqueo solo se aguanta un momento. El que se puede sostener es el nominal, y muchos
+    servos baratos no lo dan: por eso puede faltar, pero no confundirse con el otro.
+    """
+
+    volts: float = Field(gt=0, le=60)
     stall_torque: Fact
+    rated_torque: Fact | None = None
+    #: Lo que consume al dar el par nominal, en mA.
+    rated_ma: Fact | None = None
     speed: Fact
     travel: Fact
+
+    @model_validator(mode="after")
+    def _rated_below_stall(self) -> Self:
+        if self.rated_torque is not None and self.rated_torque.value > self.stall_torque.value:
+            raise ValueError("the rated torque is greater than the stall torque")
+        return self
 
 
 class Datasheet(Model):
@@ -80,6 +96,84 @@ class Datasheet(Model):
     peak_ma: Fact | None = None
     pins: tuple[PinSheet, ...] = Field(default=(), max_length=80)
     actuator: ActuatorSheet | None = None
+
+
+# --- medidas de lo que no está en el catálogo ----------------------------------------------------
+
+
+class BoxShape(Model):
+    """Caja centrada en X e Y que arranca en la z de `at`, como en el catálogo."""
+
+    kind: Literal["box"]
+    at: Point
+    size: tuple[Length, Length, Length]
+
+
+class CylinderShape(Model):
+    """Cilindro vertical que arranca en la z de `at`."""
+
+    kind: Literal["cylinder"]
+    at: Point
+    diameter: Length
+    height: Length
+
+
+class HoleShape(Model):
+    x: Millimetres
+    y: Millimetres
+    diameter: float = Field(gt=0, le=100)
+
+
+class OwnComponent(Model):
+    """Un componente del proyecto que el catálogo no trae: las mismas medidas, como datos.
+
+    Va en su propio sistema, con el punto más bajo en z = 0 y el origen dentro de su planta.
+    """
+
+    id: Id
+    title: Line
+    kind: Kind
+    #: Hacia dónde mira cada cosa: sin esto, las cotas no se pueden usar.
+    frame: Text
+    solids: tuple[Annotated[BoxShape | CylinderShape, Field(discriminator="kind")], ...] = Field(
+        min_length=1, max_length=40
+    )
+    holes: tuple[HoleShape, ...] = Field(default=(), max_length=40)
+    mount_z: Millimetres = 0.0
+    trust: Trust
+    source: Line
+    #: Lo que la fuente no acota.
+    approximate: str = Field(default="", max_length=400)
+
+    @model_validator(mode="after")
+    def _well_placed(self) -> Self:
+        if self.trust is Trust.TYPICAL and not self.approximate:
+            raise ValueError("typical measurements have to say in `approximate` what may differ")
+        (west, south, bottom), (east, north, _) = self.as_component().bounds
+        if abs(bottom) > 0.01:
+            raise ValueError(f"the lowest point has to be at z = 0 and is at {bottom:g}")
+        if not (west <= 0 <= east and south <= 0 <= north):
+            raise ValueError("the origin has to be inside the outline seen from above")
+        return self
+
+    def as_component(self) -> Component:
+        """El mismo tipo que usa el catálogo: quien mide no distingue de dónde viene."""
+        return Component(
+            name=self.id,
+            title=self.title,
+            kind=self.kind,
+            frame=self.frame,
+            solids=tuple(
+                Box(*solid.at, *solid.size)
+                if isinstance(solid, BoxShape)
+                else Cylinder(*solid.at, solid.diameter, solid.height)
+                for solid in self.solids
+            ),
+            holes=tuple(MountHole(hole.x, hole.y, hole.diameter) for hole in self.holes),
+            source=self.source,
+            approximate=self.approximate,
+            mount_z=self.mount_z,
+        )
 
 
 # --- qué se quiere -------------------------------------------------------------------------------
@@ -250,6 +344,7 @@ class Project(Model):
     request: Text
     goals: tuple[Goal, ...] = Field(default=(), max_length=60)
     questions: tuple[Question, ...] = Field(default=(), max_length=20)
+    components: tuple[OwnComponent, ...] = Field(default=(), max_length=60)
     datasheets: tuple[Datasheet, ...] = Field(default=(), max_length=60)
     units: tuple[Unit, ...] = Field(default=(), max_length=100)
     bodies: tuple[Body, ...] = Field(default=(), max_length=60)
