@@ -31,5 +31,9 @@ class ProviderError(PartsmithError):
     """La IA del usuario no respondió, rechazó la petición o devolvió algo sin código."""
 
 
+class ProjectError(PartsmithError):
+    """El documento de un proyecto no se entiende, o el cambio que se pide no se puede hacer."""
+
+
 class NotFoundError(PartsmithError):
-    """No existe esa pieza, plantilla o componente."""
+    """No existe esa pieza, plantilla, componente o proyecto."""

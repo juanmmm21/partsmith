@@ -156,11 +156,14 @@ class Search:
 
     `hit`: se tocan en `angles`. Si no, `gap` es lo más cerca que se han visto cuando no se ha
     podido descartar que se toquen, y `None` cuando está descartado en todo el recorrido.
+    Es infinito si no quedaban posturas ni para empezar.
     """
 
     hit: bool
     gap: float | None
     angles: Mapping[str, float]
+    #: Cuántas posturas ha costado.
+    poses: int
 
 
 class Pair:
@@ -231,7 +234,7 @@ class Pair:
                 gap = self.gap(self._named(centre))
                 poses += 1
                 if gap <= 0:
-                    return Search(True, 0.0, self._named(centre))
+                    return Search(True, 0.0, self._named(centre), poses)
                 if gap > sum(self._travel(halves)):
                     continue
                 if halves[self._widest(halves)] <= STEP_DEGREES / 2:
@@ -240,9 +243,9 @@ class Pair:
                     heapq.heappush(blocks, (gap, next(order), centre, halves))
         unsure += [(gap, centre) for gap, _, centre, _ in blocks]
         if not unsure:
-            return Search(False, None, {})
+            return Search(False, None, {}, poses)
         gap, centre = min(unsure)
-        return Search(False, gap, self._named(centre))
+        return Search(False, gap, self._named(centre), poses)
 
     def _named(self, angles: tuple[float, ...]) -> dict[str, float]:
         return {joint.id: angle for joint, angle in zip(self.moving, angles, strict=True)}

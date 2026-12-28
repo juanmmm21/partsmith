@@ -1,6 +1,6 @@
 """El ensamblaje: dónde queda cada cosa, qué se toca al moverse y hasta dónde llega.
 
-El caso pequeño es un brazo de cajas con las cuentas hechas a mano; el de verdad, el de `examples`.
+El caso pequeño es un brazo de cajas con las cuentas hechas a mano; el completo, el de `projects`.
 """
 
 from __future__ import annotations

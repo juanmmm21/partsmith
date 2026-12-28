@@ -15,12 +15,13 @@ from dataclasses import dataclass
 import numpy as np
 from pydantic import Field
 
-from partsmith.errors import NotFoundError
+from partsmith.errors import NotFoundError, ProjectError
 from partsmith.mesh import Floats, Mesh, from_stl
 from partsmith.models import Model, Severity
 from partsmith.project.coherence import check_coherence, known_components
 from partsmith.project.collisions import (
     CONTACT_MM,
+    MAX_POSES,
     STEP_DEGREES,
     Pair,
     Volume,
@@ -39,6 +40,8 @@ Meshes = Callable[[str], Mesh | None]
 #: Lo que se puede desviar el eje de un motor del de su articulación.
 AXIS_MM = 0.2
 AXIS_DEGREES = 0.5
+#: Posturas que se miran entre todas las parejas: un proyecto con muchos cuerpos también acaba.
+TOTAL_POSES = 200_000
 #: A más distancia, el motor no llega a lo que tiene que mover.
 REACHED_MM = 0.5
 
@@ -77,6 +80,27 @@ def assemble(project: Project, meshes: Meshes) -> Assembly:
     return _Assembler(project, meshes).run()
 
 
+def posed(project: Project, meshes: Meshes, angles: Mapping[str, float]) -> Mesh:
+    """Todo montado en una postura, en una sola malla para dibujarla."""
+    if not project.bodies:
+        raise ProjectError("the project has no bodies yet: there is nothing to draw")
+    if any(issue.severity is Severity.ERROR for issue in check_coherence(project)):
+        raise ProjectError("the document contradicts itself: fix that before drawing it")
+    turning = {joint.id: joint for joint in project.joints if joint.kind == "revolute"}
+    for name, angle in angles.items():
+        if name not in turning:
+            raise ProjectError(f"there is no joint called {name!r} that turns")
+        if not turning[name].low <= angle <= turning[name].high:
+            raise ProjectError(
+                f"{name} turns from {turning[name].low:g}° to {turning[name].high:g}°, "
+                f"not to {angle:g}°"
+            )
+    mesh = _Assembler(project, meshes).posed(angles)
+    if mesh is None:
+        raise ProjectError("no body has a part, a reserved space or a component to draw")
+    return mesh
+
+
 def _issue(severity: Severity, message: str, *about: str) -> Issue:
     return Issue(stage=Stage.ASSEMBLY, severity=severity, message=message, about=about)
 
@@ -97,6 +121,7 @@ class _Assembler:
         self._components = known_components(project)
         self._units = {unit.id: unit for unit in project.units}
         self._issues: list[Issue] = []
+        self._poses_left = TOTAL_POSES
         self._elements = {body.id: self._fill(body) for body in project.bodies}
         self._volumes = {
             name: Volume(joined([element.volume.mesh for element in elements]))
@@ -120,6 +145,13 @@ class _Assembler:
             self._check_pair(*pair)
         reach, angles = self._check_reach()
         return Assembly(issues=tuple(self._issues), reach_mm=reach, reach_angles=angles)
+
+    def posed(self, angles: Mapping[str, float]) -> Mesh | None:
+        placed_bodies = [
+            placed(volume.mesh, self._skeleton.body_pose(body, angles))
+            for body, volume in self._volumes.items()
+        ]
+        return joined(placed_bodies) if placed_bodies else None
 
     def _fill(self, body: Body) -> list[_Element]:
         elements: list[_Element] = []
@@ -273,13 +305,24 @@ class _Assembler:
                     )
                 )
         elif pair.moving:
-            found = pair.search()
+            found = pair.search(min(MAX_POSES, self._poses_left))
+            self._poses_left -= found.poses
             if found.hit:
                 self._issues.append(
                     _issue(
                         Severity.WARNING,
                         f"{self._who(first, second, found.angles)} can hit each other, for "
                         f"example with {_pose_text(found.angles)}: the firmware has to avoid it",
+                        first,
+                        second,
+                    )
+                )
+            elif found.gap == math.inf:
+                self._issues.append(
+                    _issue(
+                        Severity.WARNING,
+                        f"there are too many bodies to check whether {first} and {second} "
+                        "hit each other",
                         first,
                         second,
                     )
