@@ -37,3 +37,17 @@ dist/
 AGENTS.md
 CLAUDE.md
 START_HERE.md
+
+# La web compilada: se genera con `npm run build` y viaja dentro del paquete, no en git
+node_modules/
+/src/partsmith/static/
+.hypothesis/
+
+# Piezas y medidas propias, si alguien apunta PARTSMITH_HOME aquí dentro
+/parts/
+*.stl
+*.step
+*.3mf
+
+# Estado interno del proyecto
+PROGRESS.md
