@@ -1,0 +1,60 @@
+{
+  "title": "Panning camera",
+  "request": "I want a small camera that I can turn from my phone",
+  "goals": [
+    { "id": "height", "what": "Total height", "most": 80, "unit": "mm", "assumed": true }
+  ],
+  "questions": [
+    { "id": "place", "ask": "Will it stand on a shelf or hang on a wall?", "fallback": "on a shelf" }
+  ],
+  "datasheets": [
+    {
+      "component": "sg90",
+      "title": "SG90 micro servo",
+      "mass_g": { "value": 9, "trust": "typical", "source": "figure repeated by distributors" },
+      "pins": [
+        { "name": "signal", "role": "input" },
+        { "name": "vcc", "role": "power-in" },
+        { "name": "gnd", "role": "ground" }
+      ],
+      "actuator": {
+        "volts": 4.8,
+        "stall_torque": { "value": 0.18, "trust": "typical", "source": "1.8 kg·cm, figure repeated by distributors" },
+        "speed": { "value": 600, "trust": "typical", "source": "0.1 s per 60°, figure repeated by distributors" },
+        "travel": { "value": 180, "trust": "typical", "source": "figure repeated by distributors" }
+      }
+    }
+  ],
+  "units": [
+    { "id": "pan-servo", "component": "sg90", "purpose": "turns the camera" },
+    { "id": "camera", "component": "esp32-cam", "purpose": "takes the picture and serves the page" }
+  ],
+  "bodies": [
+    {
+      "id": "foot",
+      "space": [{ "kind": "box", "at": [5.4, 0, 0], "size": [44, 30, 18] }],
+      "holds": [{ "unit": "pan-servo", "at": [5.4, 0, 2] }]
+    },
+    {
+      "id": "head",
+      "space": [
+        { "kind": "box", "at": [0, -2, 0], "size": [44, 20, 3] },
+        { "kind": "box", "at": [0, -1, 3], "size": [44, 4, 28] }
+      ],
+      "holds": [{ "unit": "camera", "at": [0, -3, 17], "rotate": [90, 0, 0] }]
+    }
+  ],
+  "joints": [
+    {
+      "id": "pan",
+      "parent": "foot",
+      "child": "head",
+      "kind": "revolute",
+      "at": [0, 0, 31.9],
+      "axis": [0, 0, 1],
+      "low": -90,
+      "high": 90,
+      "actuator": "pan-servo"
+    }
+  ]
+}

@@ -1,0 +1,225 @@
+"""Planificar un proyecto a base de cambios: se guarda, se comprueba y se dice qué ha cambiado.
+
+Aquí no hay IA. Las decisiones las trae quien llama; esto las guarda y las revisa.
+"""
+
+from __future__ import annotations
+
+import contextlib
+from collections.abc import Mapping, Sequence
+from typing import Any
+
+from pydantic import ValidationError
+
+from partsmith.errors import ProjectError
+from partsmith.models import Model, Severity
+from partsmith.project.assembly import assemble, posed, stored_meshes
+from partsmith.project.coherence import check_coherence
+from partsmith.project.models import Issue, Project, Stage
+from partsmith.project.stages import outdated
+from partsmith.project.store import ProjectStore, SavedProject
+from partsmith.store import Store
+
+#: Por qué campo se reconoce cada entrada de una lista.
+KEYS: Mapping[str, str] = {
+    "goals": "id",
+    "questions": "id",
+    "components": "id",
+    "datasheets": "component",
+    "units": "id",
+    "bodies": "id",
+    "joints": "id",
+    "wires": "id",
+    "offers": "url",
+    "steps": "id",
+    "trials": "id",
+}
+#: Las etapas que ya se comprueban. Las demás se nombran siempre como pendientes.
+CHECKED = (Stage.COHERENCE, Stage.ASSEMBLY)
+
+
+class Review(Model):
+    """Lo comprobado de un proyecto y, con el mismo peso, lo que nadie ha comprobado."""
+
+    #: Sin errores en lo que se ha mirado. No quiere decir que el proyecto esté terminado.
+    ok: bool
+    issues: tuple[Issue, ...]
+    checked: tuple[Stage, ...]
+    not_checked: tuple[Stage, ...]
+    reach_mm: float | None = None
+
+
+class Changes(Model):
+    """En qué se diferencian dos versiones, y qué comprobaciones hubo que rehacer."""
+
+    added: tuple[str, ...] = ()
+    removed: tuple[str, ...] = ()
+    changed: tuple[str, ...] = ()
+    redone: tuple[Stage, ...] = ()
+
+
+class Planned(Model):
+    saved: SavedProject
+    review: Review
+    changes: Changes | None = None
+
+
+class Planner:
+    def __init__(self, parts: Store) -> None:
+        self._parts = parts
+        self.store = ProjectStore(parts.root)
+
+    def start(self, document: Mapping[str, Any], note: str = "") -> Planned:
+        saved = self.store.create(read_project(document), note)
+        return Planned(saved=saved, review=self.review(saved.project))
+
+    def open(self, identifier: str, version: int | None = None) -> Planned:
+        saved = self.store.get(identifier, version)
+        return Planned(saved=saved, review=self.review(saved.project))
+
+    def change(
+        self,
+        identifier: str,
+        put: Mapping[str, Any] | None = None,
+        remove: Mapping[str, Sequence[str]] | None = None,
+        note: str = "",
+    ) -> Planned:
+        before = self.store.get(identifier)
+        document = edited(before.project, put or {}, remove or {})
+        return self._follow(before, read_project(document), note)
+
+    def restore(self, identifier: str, version: int) -> Planned:
+        """Vuelve a una versión anterior añadiendo una nueva: también se puede deshacer."""
+        old = self.store.get(identifier, version)
+        note = f"back to version {version}"
+        return self._follow(self.store.get(identifier), old.project, note)
+
+    def review(self, project: Project) -> Review:
+        issues = tuple(check_coherence(project))
+        done: tuple[Stage, ...] = (Stage.COHERENCE,)
+        reach = None
+        # Sin coherencia, lo demás mediría otra cosa. Sin cuerpos no hay nada que montar.
+        if project.bodies and not _wrong(issues):
+            assembly = assemble(project, stored_meshes(self._parts))
+            issues += assembly.issues
+            reach = assembly.reach_mm
+            done = CHECKED
+        return Review(
+            ok=not _wrong(issues),
+            issues=issues,
+            checked=done,
+            not_checked=tuple(stage for stage in Stage if stage not in done),
+            reach_mm=None if reach is None else round(reach, 1),
+        )
+
+    def preview(self, identifier: str, angles: Mapping[str, float] | None = None) -> bytes:
+        """El dibujo de todo montado, con las articulaciones donde se pida."""
+        from partsmith.render import render_png
+
+        project = self.store.get(identifier).project
+        # La letra que trae Pillow no tiene el signo de grado.
+        caption = ", ".join(f"{name} {angle:g} deg" for name, angle in (angles or {}).items())
+        mesh = posed(project, stored_meshes(self._parts), angles or {})
+        return render_png(mesh, caption=caption)
+
+    def _follow(self, before: SavedProject, project: Project, note: str) -> Planned:
+        if project == before.project:
+            raise ProjectError("that changes nothing: the project already says so")
+        saved = self.store.add_version(before, project, note)
+        return Planned(
+            saved=saved,
+            review=self.review(project),
+            changes=difference(before.project, project),
+        )
+
+
+def _wrong(issues: Sequence[Issue]) -> bool:
+    return any(issue.severity is Severity.ERROR for issue in issues)
+
+
+def read_project(document: Mapping[str, Any]) -> Project:
+    """Valida el documento y cuenta lo que falla de forma que se pueda corregir."""
+    try:
+        return Project.model_validate(document)
+    except ValidationError as error:
+        problems = error.errors(include_url=False, include_input=False)
+        lines = [f"{_place(document, one['loc'])}: {one['msg']}" for one in problems[:10]]
+        if len(problems) > 10:
+            lines.append(f"and {len(problems) - 10} more")
+        raise ProjectError("the project cannot be read. " + "; ".join(lines)) from None
+
+
+def _place(document: Mapping[str, Any], location: tuple[int | str, ...]) -> str:
+    """Dónde está el fallo, con el nombre de la entrada en vez de su número."""
+    names = [str(step) for step in location]
+    if len(location) > 1 and isinstance(location[1], int):
+        section = str(location[0])
+        # Si la entrada no tiene ni nombre, vale el número.
+        with contextlib.suppress(KeyError, IndexError, TypeError):
+            names[1] = str(document[section][location[1]][KEYS[section]])
+    return " > ".join(names)
+
+
+def edited(
+    project: Project, put: Mapping[str, Any], remove: Mapping[str, Sequence[str]]
+) -> dict[str, Any]:
+    """El documento con los cambios puestos. No lo valida.
+
+    En las listas, una entrada con un nombre que ya existe cambia solo los campos que trae, y una
+    con otro nombre se añade. Lo que no es una lista se sustituye entero.
+    """
+    document: dict[str, Any] = project.model_dump(mode="json")
+    for section, names in remove.items():
+        key = _key(section)
+        there = {entry[key] for entry in document[section]}
+        missing = [name for name in names if name not in there]
+        if missing:
+            raise ProjectError(f"{section} has nothing called {', '.join(map(repr, missing))}")
+        document[section] = [entry for entry in document[section] if entry[key] not in names]
+    for section, value in put.items():
+        if section not in Project.model_fields:
+            known = ", ".join(Project.model_fields)
+            raise ProjectError(f"a project has no {section!r}; it has: {known}")
+        if section not in KEYS:
+            document[section] = value
+            continue
+        key = KEYS[section]
+        if not isinstance(value, list) or not all(
+            isinstance(entry, dict) and isinstance(entry.get(key), str) for entry in value
+        ):
+            raise ProjectError(f"{section} takes a list of entries, each one with its {key!r}")
+        places = {entry[key]: index for index, entry in enumerate(document[section])}
+        for entry in value:
+            if entry[key] in places:
+                document[section][places[entry[key]]] |= entry
+            else:
+                places[entry[key]] = len(document[section])
+                document[section].append(dict(entry))
+    return document
+
+
+def _key(section: str) -> str:
+    if section not in KEYS:
+        raise ProjectError(f"nothing can be removed from {section!r}; only from: {', '.join(KEYS)}")
+    return KEYS[section]
+
+
+def difference(before: Project, after: Project) -> Changes:
+    old, new = _entries(before), _entries(after)
+    return Changes(
+        added=tuple(name for name in new if name not in old),
+        removed=tuple(name for name in old if name not in new),
+        changed=tuple(name for name in new if name in old and new[name] != old[name]),
+        redone=outdated(before, after),
+    )
+
+
+def _entries(project: Project) -> dict[str, Any]:
+    document = project.model_dump(mode="json")
+    entries: dict[str, Any] = {}
+    for section, value in document.items():
+        if section in KEYS:
+            entries |= {f"{section}: {entry[KEYS[section]]}": entry for entry in value}
+        elif value is not None:
+            entries[section] = value
+    return entries

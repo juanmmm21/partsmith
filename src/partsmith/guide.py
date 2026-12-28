@@ -83,9 +83,16 @@ def _describe(component: Component) -> str:
         lines.append(
             f"  Screw holes ⌀{component.holes[0].diameter:g} at {holes}; mount_z {component.mount_z:g}."
         )
+    if component.shaft:
+        x, y, _ = component.shaft.at
+        lines.append(f"  Shaft at ({x:g}, {y:g}), along Z.")
     if component.approximate:
         lines.append(f"  Approximate: {component.approximate}.")
     return "\n".join(lines)
+
+
+def catalogue() -> str:
+    return "\n".join(_describe(component) for component in COMPONENTS.values())
 
 
 def writing_guide(printer: Printer | None = None) -> str:
@@ -102,7 +109,7 @@ def writing_guide(printer: Printer | None = None) -> str:
     kit = _KIT.format(
         screws=", ".join(SCREWS),
         screw_source=SCREW_SOURCE,
-        components="\n".join(_describe(component) for component in COMPONENTS.values()),
+        components=catalogue(),
     )
     example = template("servo-bracket").script
     return f"{_CONTRACT}\n{rules}\n{kit}\n## A complete example\n```python\n{example}```\n"

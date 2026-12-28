@@ -1,0 +1,107 @@
+"""Cómo se planifica un proyecto, contado para el asistente que lo hace.
+
+Los campos salen de los tipos y el ejemplo es un proyecto que pasa los tests: no se quedan viejos.
+"""
+
+from __future__ import annotations
+
+from importlib.resources import files
+from typing import Any
+
+from partsmith.guide import catalogue
+from partsmith.project.models import Project
+
+_PLANNING = """\
+# Planning a project with partsmith
+
+A project is one document with every decision: what the person wants, the components, how they are
+mounted, wired and put together. You decide and look things up; partsmith keeps every version and
+checks what can be calculated. It works for anything made of printed parts and bought components,
+with or without motors.
+
+## In this order
+1. **Ask only what the person alone knows**, four questions at most and in one go: what it is for and
+   where it will be, a size or load that matters, what they already have, a budget. Do not ask
+   about things you can decide, such as a pin or a screw. Put them in `questions`, with the
+   answer you will assume in `fallback`. Leave `fallback` empty only if going on makes no sense.
+2. **Start the project** with title, `request` (their words), goals and questions. Goals carry a
+   number. Set `assumed` when the number is yours.
+3. **Choose the components.** Use the catalogue below when it fits. Otherwise describe your own in
+   `components`, from its drawing. Look for the datasheet: `source` says where each figure comes
+   from. `trust` is `datasheet` only if you read it there, `measured` if the person measured it, and
+   `typical` for anything else. Never invent a figure.
+4. **Mount it.** Each body is what moves together. Before a part exists, reserve its room with boxes
+   and cylinders in `space`. Fix every error, then look at the preview.
+5. **Make the parts** one by one with partsmith_make. Then put the part identifier in `part` and
+   empty `space` (`"space": []`). Parts are kept lying on the print bed with their lowest point at
+   z = 0: `part_at` and `part_rotate` bring them to their place in the body.
+6. **Wires, firmware, offers, steps and trials.** Prices come from pages you have opened, with the
+   date. The first trials are done without power.
+
+Send small changes with partsmith_project_change instead of the whole document.
+
+## What to tell the person
+- `not_checked` lists what partsmith does not check yet. Say so: nobody has verified it.
+- Say which goals and answers were assumed, and what they have to measure before printing.
+- Never say that it will work. Say what was checked.
+
+## Limits
+Low voltage only, from a bought power supply. No mains wiring and no home-made lithium packs.
+
+## Conventions
+- Millimetres, grams, degrees, N·m, volts and mA. Identifiers are short, in lower case with hyphens.
+- `rotate` turns about X, then Y, then Z, around fixed axes through the origin of the thing, which is
+  then moved to `at`. `holds` places a component this way inside its body.
+- Boxes and cylinders are centred in X and Y on `at` and start at its z. They are not rotated.
+- A joint puts the origin of the child at `at`, in the frame of the parent, and turns it around `axis`
+  through that point. At 0° both frames are parallel. Angles follow the right-hand rule.
+- Bodies form one tree with a single base. A `fixed` joint has no range and no actuator.
+- The motor of a joint is held by either body. Its `shaft` has to lie on the axis, and it has to
+  touch the other body.
+- Touching is fine. Overlapping is not, except a component inside the `space` of its own body.
+- `tip` is the point the machine works with. With `"measure": "reach"`, a goal is compared with the
+  distance from the axis of `measured_from` to that point.
+- `loose` units, such as a power brick on the floor, are held by nothing.
+"""
+
+
+def planning_guide() -> str:
+    example = files("partsmith.project").joinpath("example.json").read_text(encoding="utf-8")
+    return (
+        f"{_PLANNING}\n## Fields\n`*` is required.\n\n{_fields()}\n\n"
+        f"## Catalogue\n{catalogue()}\n\n## A complete example\n```json\n{example}```\n"
+    )
+
+
+def _fields() -> str:
+    schema = Project.model_json_schema()
+    models = {"Project": schema, **schema["$defs"]}
+    return "\n".join(_describe(name, model) for name, model in models.items())
+
+
+def _describe(name: str, model: dict[str, Any]) -> str:
+    if "enum" in model:
+        return f"- {name}: {' | '.join(map(str, model['enum']))}"
+    required = model.get("required", [])
+    fields = (
+        f"{field}{'*' if field in required else ''} {_type(spec)}"
+        for field, spec in model["properties"].items()
+    )
+    return f"- {name}: {', '.join(fields)}"
+
+
+def _type(spec: dict[str, Any]) -> str:
+    if "$ref" in spec:
+        return str(spec["$ref"]).rsplit("/", 1)[-1]
+    if "const" in spec:
+        return f'"{spec["const"]}"'
+    if "enum" in spec:
+        return " | ".join(f'"{value}"' for value in spec["enum"])
+    options = spec.get("anyOf") or spec.get("oneOf")
+    if options:
+        return " or ".join(dict.fromkeys(_type(option) for option in options))
+    if spec.get("type") == "array":
+        if "prefixItems" in spec:
+            return f"[{', '.join(_type(item) for item in spec['prefixItems'])}]"
+        return f"list of ({_type(spec['items'])})"
+    return str(spec.get("type", "any"))

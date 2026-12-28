@@ -65,6 +65,7 @@ ignore = ["TRY003", "RUF001", "RUF002", "RUF003", "RUF005"]
 [tool.ruff.lint.per-file-ignores]
 # Texto para la IA: partir sus líneas no lo hace más legible.
 "src/partsmith/guide.py" = ["E501"]
+"src/partsmith/project/guide.py" = ["E501"]
 
 [tool.mypy]
 python_version = "3.12"
