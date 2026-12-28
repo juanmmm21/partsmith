@@ -13,6 +13,7 @@ from partsmith.models import (
     Expectation,
     FitSpec,
     HoleSpec,
+    Printer,
     Report,
     Requirements,
     Severity,
@@ -204,3 +205,137 @@ def test_screw_holes_have_to_face_each_other(
     fit = FitSpec(component="sg90", at=(0, 0, 3), fasten=True)
     report = measure(pocket(0.3).cut(pilots), expect=Expectation(fits=(fit,)))
     assert of(report, "fit", severity)
+
+
+def test_a_hole_is_located_whatever_its_direction(measure: Measure) -> None:
+    block = box(40, 40, 20)
+    down = block.cut(cq.Workplane().center(8, -5).circle(2).extrude(12))
+    assert [(h.at, h.depth, h.axis) for h in measure(down).holes] == [((8, -5, 6), 12, (0, 0, 1))]
+    tool = cq.Workplane("YZ", origin=(-20, 0, 0)).center(6, 14).circle(2).extrude(10)
+    aside = measure(block.cut(tool))
+    assert [(h.at, h.depth, h.axis) for h in aside.holes] == [((-15, 6, 14), 10, (1, 0, 0))]
+    slanted = cq.Workplane().circle(2).extrude(60, both=True).rotate((0, 0, 0), (0, 1, 0), 30)
+    (hole,) = measure(block.cut(slanted.translate((0, 0, 10)))).holes
+    assert hole.axis == (0.5, 0, 0.87)
+    assert hole.at == pytest.approx((0, 0, 10), abs=0.05)
+
+
+def test_the_holes_that_are_there_are_listed(measure: Measure) -> None:
+    drilled = box(40, 40, 5).faces(">Z").workplane().hole(5).edges("|Z").fillet(3)
+    wanted = Requirements(holes=(HoleSpec(diameter=3.4, count=2), HoleSpec(diameter=5, count=2)))
+    missing, short = of(measure(drilled, requirements=wanted), "holes", ERROR)
+    assert missing.message == (
+        "the request has 2 × ⌀3.4 mm and there are 0 (round holes in the part: ⌀5)"
+    )
+    assert "there is 1 (" in short.message
+    solid = measure(box(9, 9, 9), expect=Expectation(holes=(HoleSpec(diameter=3, count=1),)))
+    assert of(solid, "holes", ERROR)[0].message == (
+        "the design has 1 × ⌀3 mm and there are 0 (round holes in the part: none)"
+    )
+
+
+def test_an_open_shell_would_be_misread(measure: Measure) -> None:
+    faces = box(10, 10, 10).faces("not >Z").vals()
+    shell = cq.Solid.makeSolid(cq.Shell.makeShell(faces))
+    assert "not closed" in of(measure(cq.Workplane().add(shell)), "solid", ERROR)[0].message
+
+
+def test_a_loose_body_is_pointed_at(measure: Measure) -> None:
+    three = box(10, 10, 10)
+    for x in (30, 60):
+        three = three.add(box(10, 10, 10).translate((x, 0, 0)))
+    assert of(measure(three), "solid", ERROR)[0].at == pytest.approx((60, 0, 5))
+
+
+def test_limits_and_the_other_side_of_the_bed(measure: Measure) -> None:
+    limit = Requirements(max_size=(20, 20, 10))
+    inside = of(measure(box(20, 20, 10), requirements=limit), "size", OK)
+    assert [f.message for f in inside] == ["within the limit of 20 × 20 × 10 mm"]
+    off = measure(box(20.5, 20, 10), expect=Expectation(size=(20, 20, 10)))
+    assert of(off, "size", ERROR)
+    tall = Printer(bed=(200, 200, 100))
+    message = of(measure(box(20, 20, 150), printer=tall), "bed", ERROR)[0].message
+    assert message.startswith("20 × 20 × 150 mm does not fit")
+    assert message.endswith("it would fit lying on another side")
+    assert "lying" not in of(measure(box(20, 20, 250), printer=tall), "bed", ERROR)[0].message
+
+
+def test_figures_are_rounded_for_people(measure: Measure) -> None:
+    report = measure(box(11.1, 12.3, 7.7))
+    assert report.volume_cm3 == 1.05
+    assert report.filament_g == round(report.filament_g, 1) > 0
+
+
+def test_a_thin_wall_is_pointed_at(measure: Measure) -> None:
+    for wall, severity in ((0.4, ERROR), (1.0, WARNING), (2.0, OK)):
+        part = box(40, 20, 3).union(box(wall, 20, 25).translate((10, 0, 0)))
+        at = of(measure(part), "walls", severity)[0].at
+        assert at is not None
+        assert at[0] == pytest.approx(10, abs=wall)
+
+
+def test_an_unknown_component_and_an_approximate_one(measure: Measure) -> None:
+    unknown = Expectation(fits=(FitSpec(component="flux-capacitor"),))
+    message = of(measure(box(9, 9, 9), expect=unknown), "fit", ERROR)[0].message
+    assert message == "there is no component called 'flux-capacitor'"
+    fit = SERVO.model_copy(update={"at": (0, 0, 3)})
+    report = measure(pocket(0.3), expect=Expectation(fits=(fit,)))
+    assert of(report, "fit", OK)[0].message == "the SG90 micro servo fits"
+    assert "measure your SG90 micro servo" in of(report, "fit", NOTE)[0].message
+
+
+@pytest.mark.parametrize(("tight", "loose"), [("X", (0, 0.4)), ("Y", (0.4, 0))])
+def test_a_tight_fit_says_along_which_axis(
+    measure: Measure, tight: str, loose: tuple[float, float]
+) -> None:
+    hole = box(22.84 + 2 * loose[0], 12.44 + 2 * loose[1], 40).translate((0, 0, 3))
+    fit = SERVO.model_copy(update={"at": (0, 0, 3)})
+    report = measure(box(40, 30, 18.6).cut(hole), expect=Expectation(fits=(fit,)))
+    finding = of(report, "fit", WARNING)[0]
+    assert f"too tightly along {tight}:" in finding.message
+    assert finding.at == (0, 0, 3)
+
+
+def test_a_part_drawn_in_the_air_with_its_servo_on_its_side(measure: Measure) -> None:
+    """El componente se coloca girado y con la pieza dibujada fuera de la cama."""
+    pilots: Any = cq.Workplane().pushPoints([(-14, 0), (14, 0)]).circle(0.8).extrude(40)
+    part = pocket(0.3).cut(pilots).rotate((0, 0, 0), (1, 0, 0), 90).translate((0, 0, 50))
+    fit = FitSpec(component="sg90", at=(0, -3, 50), rotate=(90, 0, 0), fasten=True)
+    report = measure(part, expect=Expectation(fits=(fit,)))
+    assert of(report, "fit", OK)[0].message == "the SG90 micro servo fits and its screws line up"
+    away = fit.model_copy(update={"at": (0, -90, 50)})
+    finding = of(measure(part, expect=Expectation(fits=(away,))), "fit", ERROR)[0]
+    assert finding.at == pytest.approx((0, -90, 15))
+    inside = fit.model_copy(update={"at": (5, -3, 50)})
+    finding = of(measure(part, expect=Expectation(fits=(inside,))), "fit", ERROR)[0]
+    assert finding.at == pytest.approx((5, -3, 15))
+
+
+@pytest.mark.parametrize(
+    ("diameter", "tilt", "missing"), [(1.6, 0, 0), (0.6, 0, 2), (1.6, 12, 2), (8, 0, 2)]
+)
+def test_a_facing_hole_has_to_be_of_use(
+    measure: Measure, diameter: float, tilt: float, missing: int
+) -> None:
+    """Ni demasiado estrecho, ni inclinado, ni tan ancho que el tornillo no agarre."""
+    part = box(60, 40, 18.6).cut(box(23.4, 13, 40).translate((0, 0, 3)))
+    for x in (-14, 14):
+        drill = cq.Workplane().circle(diameter / 2).extrude(80, both=True)
+        part = part.cut(drill.rotate((0, 0, 0), (1, 0, 0), tilt).translate((x, 0, 18.6)))
+    fit = FitSpec(component="sg90", at=(0, 0, 3), fasten=True)
+    report = measure(part, expect=Expectation(fits=(fit,)))
+    if missing:
+        assert f"{missing} of the 2 screw holes" in of(report, "fit", ERROR)[0].message
+    else:
+        assert of(report, "fit", OK)
+
+
+def test_a_hole_drilled_in_two_goes_is_one(measure: Measure) -> None:
+    both = cq.Workplane("XZ").center(0, 10).circle(2).extrude(60, both=True)
+    (hole,) = measure(box(40, 40, 20).cut(both)).holes
+    assert (hole.at, hole.depth) == ((0, 0, 10), 40)
+    ears = box(40, 40, 20).cut(box(50, 20, 15).translate((0, 0, 5)))
+    assert len(measure(ears.cut(both)).holes) == 2
+    wider = box(40, 40, 20).cut(cq.Workplane().circle(2).extrude(20))
+    wider = wider.cut(cq.Workplane("XY", origin=(0, 0, 10)).circle(4).extrude(10))
+    assert [h.diameter for h in measure(wider).holes] == [4, 8]

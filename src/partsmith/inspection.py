@@ -174,21 +174,35 @@ def measure_holes(shape: Any) -> list[MeasuredHole]:
         turned[tuple(round(float(value), 2) + 0.0 for value in key)] += (
             surface.LastUParameter() - surface.FirstUParameter()
         )
-    holes: list[MeasuredHole] = []
-    for key, angle in sorted(turned.items()):
-        if angle < 2 * math.pi * 0.97:
-            continue
-        foot, direction = np.array(key[0:3]), np.array(key[3:6])
-        radius, low, high = key[6], key[7], key[8]
-        holes.append(
-            MeasuredHole(
-                diameter=_round(2 * radius),
-                depth=_round(high - low),
-                at=_point(foot + direction * (low + high) / 2),
-                axis=_point(direction),
-            )
+    whole = [np.array(key) for key, angle in turned.items() if angle >= 2 * math.pi * 0.97]
+    return [
+        MeasuredHole(
+            diameter=_round(2 * radius),
+            depth=_round(high - low),
+            at=_point(foot + direction * (low + high) / 2),
+            axis=_point(direction),
         )
-    return holes
+        for foot, direction, (radius, low, high) in (
+            (key[:3], key[3:6], key[6:]) for key in _join(whole)
+        )
+    ]
+
+
+def _join(segments: Iterable[Floats]) -> list[Floats]:
+    """Un taladro hecho en dos tramos seguidos (`extrude(both=True)`) es un solo agujero.
+
+    Si entre los tramos hay hueco, como en una bisagra, son dos.
+    """
+    joined: list[Floats] = []
+    for segment in sorted(segments, key=lambda item: (*item[:7].tolist(), float(item[7]))):
+        for other in joined:
+            same_line = bool(np.allclose(other[:7], segment[:7], rtol=0, atol=0.02))
+            if same_line and segment[7] <= other[8] + 0.05 and other[7] <= segment[8] + 0.05:
+                other[7], other[8] = min(other[7], segment[7]), max(other[8], segment[8])
+                break
+        else:
+            joined.append(segment.copy())
+    return joined
 
 
 def check_holes(
