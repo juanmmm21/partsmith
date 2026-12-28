@@ -1,1 +1,242 @@
 # partsmith
+
+A workshop for 3D-printable parts that you talk to. Ask for a part, get it measured, previewed and ready to slice.
+
+![The workshop with an ESP32 tray open: its measurements, the 3D view on the print bed and the checks it passed](docs/screenshots/workshop-light.png)
+
+## What it is
+
+You describe a part, or say which component has to go inside it, and an AI writes it as parametric [CadQuery](https://github.com/CadQuery/cadquery) code. partsmith builds that code in a sandbox, measures the solid that comes out and compares it with what was asked for. If a wall is too thin to print or the servo hits the frame, the report goes back to the AI and it tries again, up to three times. What you see at the end is a part with its report, a preview image, an STL and a STEP file.
+
+A language model is good at writing a bracket and bad at knowing whether the bracket is right. So the model never judges its own work: a separate process measures the finished solid.
+
+Because the part is code with named measurements, changing the width later is a slider. It does not need the AI at all.
+
+There are three ways in, over the same engine:
+
+- **A web page** to ask for parts, turn them around in 3D and adjust them.
+- **An MCP server**, so an assistant you already use can design parts for you.
+- **A command line** for ready-made parts and for scripts you write yourself.
+
+You bring the AI: a Claude or OpenAI key, a model running on your computer, or your own assistant through MCP. Without any of them, the six ready-made parts still work.
+
+## How it works
+
+```text
+ request ──► your AI ──► script ──► build ──► solid ──► inspect ──► report ──► part
+                ▲                  (sandbox)           (sandbox)      │
+                └───────────────── what has to change ────────────────┘
+```
+
+A script has three pieces: `PARAMS`, the measurements someone may want to move; `build(p)`, which returns one solid; and `expect(p)`, which says what that solid must measure.
+
+```python
+import cadquery as cq
+
+from partsmith.kit import screw
+
+PARAMS = {
+    "reach": {"value": 30.0, "min": 15.0, "max": 60.0, "step": 1.0, "label": "Reach"},
+    "width": {"value": 16.0, "min": 12.0, "max": 40.0, "step": 1.0, "label": "Width"},
+}
+
+
+def build(p):
+    bolt = screw("M4")
+    side = [(0, 0), (p.reach, 0), (p.reach, 12), (p.reach - 5, 12), (p.reach - 5, 5), (5, 5), (5, 40), (0, 40)]
+    hook = cq.Workplane("XY").polyline(side).close().extrude(p.width)
+    hole = cq.Workplane("YZ").center(28, p.width / 2).circle(bolt.clearance / 2).extrude(5)
+    return hook.cut(hole)
+
+
+def expect(p):
+    return {"size": (p.reach, 40, p.width), "holes": [{"diameter": 4.5, "count": 1}]}
+```
+
+### What is checked
+
+| Check | How |
+| --- | --- |
+| One closed solid | The shape is valid and is a single body |
+| Size and holes | Measured on the solid and compared with `expect` |
+| Components | The real volume of the component is placed in the part: it must not collide or float, and its screw holes must line up |
+| Print volume | Fits a Bambu Lab A1, 256 × 256 × 256 mm |
+| Wall thickness | Rays cast through the mesh. Under 0.8 mm is an error |
+| Overhangs | Faces past 45° and bridges over 25 mm are flagged as needing supports |
+| Bed contact | Enough area on the bed to stay put |
+
+Each problem carries the point where it happens, so the web page can pin it on the part.
+
+These checks are geometry. They do not simulate loads, and they do not replace looking at the part in your slicer.
+
+### The catalogue
+
+The AI does not have to remember what an SG90 measures. Components and metric screws come with their dimensions and where each figure was taken from:
+
+- **Boards:** ESP32-DevKitC V4, ESP32-CAM, Raspberry Pi Pico
+- **Cameras and sensors:** Raspberry Pi Camera Module 3, HC-SR04
+- **Actuators:** SG90
+- **Screws:** M2, M2.5, M3, M4 and M5, with clearance, pilot, insert, head and nut sizes
+
+Some figures are not in any official drawing, or change between manufacturers. Those are marked as approximate, and the report tells you to measure your own unit before printing.
+
+### The sandbox
+
+Code written by an AI is code from a stranger. Each script runs under [bubblewrap](https://github.com/containers/bubblewrap) with no network, none of your folders, no environment variables and no way to start other processes, and with limits on time, memory and output. A second process measures the result, so a script cannot write its own report.
+
+If the sandbox is not available, partsmith refuses to run scripts and only the ready-made parts work. The reasoning is in [ADR 0002](docs/decisions/0002-sandbox-and-two-stages.md).
+
+## Install
+
+Linux on x86-64 or arm64, Python 3.12 or later, Node 22 or later to build the web page, and bubblewrap.
+
+```bash
+sudo apt install bubblewrap        # or your distribution's package
+
+git clone https://github.com/juanmmm21/partsmith.git && cd partsmith
+(cd web && npm ci && npm run build)
+python3 -m venv .venv && .venv/bin/pip install .
+.venv/bin/partsmith doctor
+```
+
+`doctor` says whether the sandbox works on your computer. The commands below assume the environment is active (`source .venv/bin/activate`).
+
+## Use
+
+### Web
+
+```bash
+partsmith serve        # http://127.0.0.1:8760
+```
+
+Press **Connect your AI** to choose the service and paste a key. The key stays in that browser and travels with each design request. The server uses it and forgets it: it is never written to disk or to a log.
+
+For a local model, any server with an OpenAI-compatible API works. Ollama's address is the default; set `PARTSMITH_LOCAL_URL` for another one.
+
+To open it from other devices, listen on another address and name the computer: `partsmith serve --host 0.0.0.0 --allow-host my-computer`. There are no accounts, so anyone who can reach the page can see and delete parts. Keep it on a network you trust.
+
+<p>
+  <img src="docs/screenshots/workshop-dark.png" alt="The same part in the dark theme" width="68%">
+  <img src="docs/screenshots/workshop-phone.png" alt="The workshop on a phone" width="22%">
+</p>
+
+### From an assistant, over MCP
+
+```bash
+claude mcp add partsmith -- /path/to/partsmith/.venv/bin/partsmith mcp
+```
+
+Any MCP client that starts a local server works the same way. The assistant reads `partsmith_guide`, writes the script and sends it to `partsmith_make`, which answers with the report. Here the assistant is the AI, so no key is needed.
+
+| Tool | What it does |
+| --- | --- |
+| `partsmith_guide` | How to write a part, with the catalogue |
+| `partsmith_templates`, `partsmith_from_template` | The ready-made parts |
+| `partsmith_make` | Build and measure a script |
+| `partsmith_adjust` | Change measurements of a part |
+| `partsmith_parts`, `partsmith_part` | Parts made so far |
+| `partsmith_preview` | The preview image |
+| `partsmith_delete` | Delete a part and all its versions |
+
+### Command line
+
+```console
+$ partsmith make standoff height=25
+Standoff  7.4 × 7.4 × 25 mm  1 g
+  ok    one closed solid
+  ok    measures 7.4 × 7.4 × 25 mm, as the design says
+  ok    1 × ⌀3.4 mm, as in the design
+  ok    fits the Bambu Lab A1
+  ok    the thinnest wall is 2 mm
+  ok    prints without supports
+  ok    0.3 cm² on the bed
+```
+
+It then prints the paths of the STL, the STEP file and the preview. `partsmith check hook.py reach=40` does the same with your own script, such as the hook above. The ready-made parts are `esp32-tray`, `servo-bracket`, `camera-plate`, `corner-bracket`, `cable-comb` and `standoff`.
+
+![Preview image of the servo bracket](docs/screenshots/preview-servo-bracket.png)
+
+### From Python
+
+```python
+from partsmith.workshop import Workshop
+
+workshop = Workshop()
+part = workshop.make_from_template("servo-bracket", {})
+print(part.report.printable, part.report.size)  # True (44.0, 34.0, 30.4)
+stl = workshop.store.file(part.id, "stl")
+```
+
+### HTTP
+
+| Route | |
+| --- | --- |
+| `GET /api/workshop` | Printer, templates, components and AI services |
+| `GET /api/parts` · `POST /api/parts` | List parts · make a ready-made one |
+| `GET /api/parts/{id}` · `DELETE /api/parts/{id}` | One part · delete it |
+| `POST /api/parts/{id}/adjust` | Change measurements |
+| `GET /api/parts/{id}/{stl,step,png,py}` | Its files |
+| `POST /api/design` | Design with an AI. The key goes in the `X-Provider-Key` header |
+
+`/api/design` answers with one JSON object per line, as things happen:
+
+```json
+{"step": "designing", "attempt": 1, "problems": [], "part": null}
+{"step": "building", "attempt": 1, "problems": [], "part": null}
+{"step": "fixing", "attempt": 1, "problems": ["a wall is 0.3 mm thick; below 0.8 mm it does not print"], "part": null}
+{"step": "designing", "attempt": 2, "problems": [], "part": null}
+```
+
+The last line has the finished part in `part`, or an `error`.
+
+## Where parts are kept
+
+In your user data folder, `~/.local/share/partsmith` on most systems, or wherever `PARTSMITH_HOME` points. Each part is a folder with its script, report and files, named after its content: asking twice for the same thing builds it once.
+
+## Layout
+
+```text
+src/partsmith/
+  contract.py       reads PARAMS without running the script
+  sandbox.py        the bubblewrap box
+  stages/           what runs inside it: build, then inspect
+  inspection.py     the checks, with mesh.py and overhangs.py
+  render.py         the preview image
+  catalog.py        components and screws, with their sources
+  kit.py            what a script may import
+  templates/        the ready-made parts
+  workshop.py       the engine: make, adjust, keep
+  store.py          parts on disk
+  guide.py          the instructions given to the AI
+  designer.py       ask, build, correct
+  providers.py      Claude, OpenAI-compatible and local models
+  api.py  mcp.py  __main__.py
+web/                the page: React and three.js
+docs/decisions/     why it is built this way
+```
+
+## Development
+
+```bash
+pip install -e ".[dev]"
+pytest -n auto
+ruff check . && ruff format --check .
+mypy --strict src/
+
+cd web
+npm test
+npm run dev        # expects `partsmith serve` running next to it
+```
+
+No printer, AI key or network is needed to run the tests.
+
+## Troubleshooting
+
+- **`doctor` says bubblewrap cannot create user namespaces.** Ubuntu 24.04 and later block them for programs without an AppArmor profile. Add a profile for `/usr/bin/bwrap` with the `userns` permission, or set `kernel.apparmor_restrict_unprivileged_userns=0` if you accept that for the whole system. Inside a container, namespaces have to be allowed from outside.
+- **The page answers "Invalid host header".** It was opened with a name the server does not know. Start it with `--allow-host` and that name.
+- **The local model does not appear in the list.** partsmith asks for `/models` at the address in `PARTSMITH_LOCAL_URL`. Check that the model server is running and that the address ends in `/v1`.
+- **A small local model does not get the part right.** Three attempts may not be enough for one. Start from a ready-made part and ask for a change, or use a larger model.
+
+## License
+
+[MIT](LICENSE)
