@@ -37,8 +37,8 @@ partsmith makes 3D-printable parts. Use it when someone wants a bracket, case, m
 other printed part, or wants to change one made before.
 1. If a template fits (partsmith_templates), use partsmith_from_template: it is instant.
 2. Otherwise read partsmith_guide once, write the script and call partsmith_make. Pass what
-   the person asked for (exact size, limits, holes, components that must fit) in the arguments, apart
-   from the script: the part is measured against it.
+   the person asked for (exact size, limits, holes, components that must fit) in the arguments,
+   apart from the script: the part is measured against it.
 3. If `printable` is false, fix the script with what `findings` says and call it again. Do not hand
    over a part with errors. Look at partsmith_preview before saying it is right.
 4. Give the person the preview image and the STL (`files`), the size and any warning.
