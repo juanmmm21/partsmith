@@ -49,6 +49,14 @@ class MountHole:
 
 
 @dataclass(frozen=True, slots=True)
+class Shaft:
+    """La recta alrededor de la que gira la salida de un motor, en el sistema del componente."""
+
+    at: tuple[float, float, float]
+    axis: tuple[float, float, float] = (0.0, 0.0, 1.0)
+
+
+@dataclass(frozen=True, slots=True)
 class Component:
     """Un componente en su propio sistema: centrado en XY, con su punto más bajo en z = 0."""
 
@@ -62,6 +70,8 @@ class Component:
     approximate: str = ""
     #: Altura a la que está la cara que se atornilla (la placa, las orejas del servo).
     mount_z: float = 0.0
+    #: Solo en lo que hace girar algo.
+    shaft: Shaft | None = None
 
     @property
     def size(self) -> tuple[float, float, float]:
@@ -194,6 +204,7 @@ COMPONENTS: dict[str, Component] = {
             approximate="screw spacing, ear thickness and shaft position: they change between "
             "manufacturers",
             mount_z=15.6,
+            shaft=Shaft((-5.4, 0, 0)),
         ),
         Component(
             name="hc-sr04",

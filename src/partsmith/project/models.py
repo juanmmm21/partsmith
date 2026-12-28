@@ -13,7 +13,7 @@ from typing import Annotated, Literal, Self
 
 from pydantic import Field, HttpUrl, model_validator
 
-from partsmith.catalog import Box, Component, Cylinder, Kind, MountHole
+from partsmith.catalog import Box, Component, Cylinder, Kind, MountHole, Shaft
 from partsmith.models import Millimetres, Model, Severity
 
 Id = Annotated[str, Field(pattern=r"^[a-z][a-z0-9-]{0,39}$")]
@@ -108,6 +108,9 @@ class BoxShape(Model):
     at: Point
     size: tuple[Length, Length, Length]
 
+    def as_solid(self) -> Box:
+        return Box(*self.at, *self.size)
+
 
 class CylinderShape(Model):
     """Cilindro vertical que arranca en la z de `at`."""
@@ -117,11 +120,30 @@ class CylinderShape(Model):
     diameter: Length
     height: Length
 
+    def as_solid(self) -> Cylinder:
+        return Cylinder(*self.at, self.diameter, self.height)
+
 
 class HoleShape(Model):
     x: Millimetres
     y: Millimetres
     diameter: float = Field(gt=0, le=100)
+
+
+Shape = Annotated[BoxShape | CylinderShape, Field(discriminator="kind")]
+
+
+class ShaftLine(Model):
+    """El eje de salida de un motor: un punto por el que pasa y hacia dónde va."""
+
+    at: Point
+    axis: tuple[Number, Number, Number] = (0.0, 0.0, 1.0)
+
+    @model_validator(mode="after")
+    def _has_direction(self) -> Self:
+        if not any(self.axis):
+            raise ValueError("the axis has no direction")
+        return self
 
 
 class OwnComponent(Model):
@@ -135,11 +157,10 @@ class OwnComponent(Model):
     kind: Kind
     #: Hacia dónde mira cada cosa: sin esto, las cotas no se pueden usar.
     frame: Text
-    solids: tuple[Annotated[BoxShape | CylinderShape, Field(discriminator="kind")], ...] = Field(
-        min_length=1, max_length=40
-    )
+    solids: tuple[Shape, ...] = Field(min_length=1, max_length=40)
     holes: tuple[HoleShape, ...] = Field(default=(), max_length=40)
     mount_z: Millimetres = 0.0
+    shaft: ShaftLine | None = None
     trust: Trust
     source: Line
     #: Lo que la fuente no acota.
@@ -163,16 +184,12 @@ class OwnComponent(Model):
             title=self.title,
             kind=self.kind,
             frame=self.frame,
-            solids=tuple(
-                Box(*solid.at, *solid.size)
-                if isinstance(solid, BoxShape)
-                else Cylinder(*solid.at, solid.diameter, solid.height)
-                for solid in self.solids
-            ),
+            solids=tuple(solid.as_solid() for solid in self.solids),
             holes=tuple(MountHole(hole.x, hole.y, hole.diameter) for hole in self.holes),
             source=self.source,
             approximate=self.approximate,
             mount_z=self.mount_z,
+            shaft=Shaft(self.shaft.at, self.shaft.axis) if self.shaft is not None else None,
         )
 
 
@@ -188,6 +205,8 @@ class Goal(Model):
     most: Number | None = None
     unit: str = Field(default="", max_length=12)
     assumed: bool = False
+    #: Con qué cifra calculada se compara. Sin esto es solo texto y nadie lo comprueba.
+    measure: Literal["reach"] | None = None
 
     @model_validator(mode="after")
     def _bounded(self) -> Self:
@@ -195,6 +214,8 @@ class Goal(Model):
             raise ValueError("a goal needs least, most or both")
         if self.least is not None and self.most is not None and self.least > self.most:
             raise ValueError("least is greater than most")
+        if self.measure == "reach" and self.unit != "mm":
+            raise ValueError("a reach is measured in mm")
         return self
 
 
@@ -216,6 +237,8 @@ class Unit(Model):
     id: Id
     component: Id
     purpose: Line
+    #: Va suelta, unida solo por su cable: una fuente en el suelo. No la sujeta ningún cuerpo.
+    loose: bool = False
 
 
 class Placement(Model):
@@ -239,12 +262,27 @@ class Body(Model):
     id: Id
     #: Identificador de la pieza en el taller; sin él, el hueco está pensado y la pieza no.
     part: str | None = Field(default=None, pattern=r"^[0-9a-f]{12}$")
+    #: Dónde queda la pieza en el cuerpo: el taller la guarda apoyada en la cama, con z = 0 abajo.
+    part_at: Point = (0.0, 0.0, 0.0)
+    part_rotate: tuple[Number, Number, Number] = (0.0, 0.0, 0.0)
+    #: El sitio reservado para la pieza mientras no existe. Lo que el cuerpo lleva va dentro.
+    space: tuple[Shape, ...] = Field(default=(), max_length=40)
     holds: tuple[Placement, ...] = Field(default=(), max_length=40)
     fasteners: tuple[Fastener, ...] = Field(default=(), max_length=40)
 
+    @model_validator(mode="after")
+    def _one_volume(self) -> Self:
+        if self.part is not None and self.space:
+            raise ValueError("a body with a part has no reserved space: the part is its volume")
+        return self
+
 
 class Joint(Model):
-    """Une dos cuerpos. `at` y `axis` van en el sistema del padre; el recorrido, en grados."""
+    """Une dos cuerpos. `at` y `axis` van en el sistema del padre; el recorrido, en grados.
+
+    `at` es donde cae el origen del hijo, y el eje pasa por ahí. A 0° los dos sistemas son
+    paralelos; los ángulos crecen según la regla de la mano derecha alrededor de `axis`.
+    """
 
     id: Id
     parent: Id
@@ -269,6 +307,14 @@ class Joint(Model):
         if not any(self.axis):
             raise ValueError("the axis has no direction")
         return self
+
+
+class Tip(Model):
+    """El punto con el que trabaja la máquina, y la articulación desde cuyo eje se mide."""
+
+    body: Id
+    at: Point
+    measured_from: Id
 
 
 # --- electrónica y firmware ----------------------------------------------------------------------
@@ -349,6 +395,7 @@ class Project(Model):
     units: tuple[Unit, ...] = Field(default=(), max_length=100)
     bodies: tuple[Body, ...] = Field(default=(), max_length=60)
     joints: tuple[Joint, ...] = Field(default=(), max_length=60)
+    tip: Tip | None = None
     wires: tuple[Wire, ...] = Field(default=(), max_length=300)
     firmware: Firmware | None = None
     offers: tuple[Offer, ...] = Field(default=(), max_length=200)

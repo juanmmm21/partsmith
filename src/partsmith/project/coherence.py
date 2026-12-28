@@ -11,7 +11,7 @@ from collections.abc import Iterable, Iterator
 
 from partsmith.catalog import COMPONENTS, Component
 from partsmith.models import Severity
-from partsmith.project.models import Datasheet, Fact, Issue, Project, Stage, Trust
+from partsmith.project.models import Datasheet, Fact, Issue, Joint, Project, Stage, Trust
 
 
 def known_components(project: Project) -> dict[str, Component]:
@@ -31,6 +31,7 @@ def check_coherence(project: Project) -> list[Issue]:
         *_unverified(project),
         *_tree(project),
         *_actuators(project),
+        *_tip(project),
         *_wires(project),
         *_firmware(project),
         *_steps(project),
@@ -162,7 +163,9 @@ def _units(project: Project) -> Iterator[Issue]:
     for name in _repeated(held):
         yield _error(f"{name} is held in more than one place", name)
     for unit in project.units:
-        if unit.id not in held:
+        if unit.loose and unit.id in held:
+            yield _error(f"{unit.id} is loose and a body holds it: it is one or the other", unit.id)
+        if unit.id not in held and not unit.loose:
             yield _issue(Severity.WARNING, f"nothing holds {unit.id}", unit.id)
 
 
@@ -219,6 +222,15 @@ def _actuators(project: Project) -> Iterator[Issue]:
         sheet = sheets.get(unit.component)
         if sheet is not None and sheet.actuator is None:
             yield _error(f"joint {joint.id} is moved by {unit.id}, which has no motor", joint.id)
+        elif sheet is not None and sheet.actuator is not None:
+            travel = sheet.actuator.travel.value
+            if joint.high - joint.low > travel:
+                yield _error(
+                    f"joint {joint.id} turns {joint.high - joint.low:g}° "
+                    f"and {unit.id} only {travel:g}°",
+                    joint.id,
+                    unit.id,
+                )
         if unit.id in holder and holder[unit.id] not in (joint.parent, joint.child):
             yield _error(
                 f"{unit.id} moves joint {joint.id} and is held by {holder[unit.id]}, "
@@ -226,6 +238,28 @@ def _actuators(project: Project) -> Iterator[Issue]:
                 joint.id,
                 unit.id,
             )
+
+
+def _tip(project: Project) -> Iterator[Issue]:
+    for goal in project.goals:
+        if goal.measure == "reach" and project.tip is None:
+            yield _error("a reach needs the tip it is measured to", goal.id)
+    if project.tip is None:
+        return
+    if project.tip.body not in {body.id for body in project.bodies}:
+        yield _error(f"the tip is on {project.tip.body!r}, which is not a body")
+        return
+    joints = {joint.child: joint for joint in project.joints}
+    chain: list[Joint] = []
+    current = joints.get(project.tip.body)
+    while current is not None and current not in chain:
+        chain.append(current)
+        current = joints.get(current.parent)
+    if project.tip.measured_from not in {joint.id for joint in chain if joint.kind == "revolute"}:
+        yield _error(
+            f"the tip is measured from {project.tip.measured_from!r}, "
+            f"which is not a joint that moves {project.tip.body}"
+        )
 
 
 def _wires(project: Project) -> Iterator[Issue]:
