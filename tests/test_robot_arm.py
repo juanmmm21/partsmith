@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 
 from partsmith.models import Severity
+from partsmith.project.assembly import assemble
 from partsmith.project.coherence import check_coherence, known_components
 from partsmith.project.models import ActuatorSheet, Datasheet, PinSheet, Project
 
@@ -20,11 +21,11 @@ GRAVITY = 9.81
 SERVO_G = 55
 #: (gramos, milímetros desde el eje del hombro) con el brazo estirado; el plástico, a ojo.
 STRETCHED = {
-    "upper arm, plastic": (40, 55),
-    "elbow servo": (SERVO_G, 110),
-    "forearm, plastic": (35, 150),
-    "wrist servo": (SERVO_G, 190),
-    "gripper servo and jaws": (SERVO_G + 40, 220),
+    "upper arm, plastic": (40, 50),
+    "elbow servo": (SERVO_G, 100),
+    "forearm, plastic": (35, 140),
+    "wrist servo": (SERVO_G, 175),
+    "gripper servo and jaws": (SERVO_G + 40, 210),
     "payload": (100, 250),
 }
 
@@ -51,9 +52,38 @@ def servo(arm: Project) -> ActuatorSheet:
 def test_the_arm_does_not_contradict_itself(arm: Project) -> None:
     issues = check_coherence(arm)
     assert [issue for issue in issues if issue.severity is Severity.ERROR] == []
-    # Lo único pendiente es colocar cada cosa: todavía no hay cuerpos.
-    warnings = [issue.message for issue in issues if issue.severity is Severity.WARNING]
-    assert warnings == [f"nothing holds {unit.id}" for unit in arm.units]
+    assert [issue for issue in issues if issue.severity is Severity.WARNING] == []
+
+
+def test_the_arm_moves_without_hitting_itself_joint_by_joint(arm: Project) -> None:
+    result = assemble(arm, lambda _: None)
+    assert [issue for issue in result.issues if issue.severity is Severity.ERROR] == []
+    assert result.reach_mm == pytest.approx(255, abs=0.01)
+    # Plegándose sí puede golpear su base o su plato: es lo que tendrá que evitar el firmware.
+    clashes = {issue.about for issue in result.issues if issue.severity is Severity.WARNING}
+    assert clashes == {
+        *(("base", other) for other in ("upper-arm", "forearm", "hand", "jaw")),
+        *(("turntable", other) for other in ("hand", "jaw")),
+    }
+
+
+@pytest.mark.parametrize(
+    ("joint", "low", "high", "free"),
+    [
+        (1, -60, 200, "free from -2"),
+        (2, -110, 150, "to 11"),
+        (3, -140, 90, "free from -11"),
+        (4, 0, 120, "to 6"),
+    ],
+)
+def test_each_travel_is_close_to_what_the_shapes_allow(
+    arm: Project, joint: int, low: float, high: float, free: str
+) -> None:
+    document = arm.model_dump(mode="json")
+    document["joints"][joint] |= {"low": low, "high": high}
+    result = assemble(Project.model_validate(document), lambda _: None)
+    (error,) = [issue.message for issue in result.issues if issue.severity is Severity.ERROR]
+    assert free in error
 
 
 def test_what_was_not_asked_for_is_marked(arm: Project) -> None:
@@ -66,7 +96,7 @@ def test_the_servo_can_hold_the_arm_stretched_out(arm: Project) -> None:
     assert STRETCHED["payload"] == (goals["payload"], goals["reach"])
     assert sheet(arm, "st3215").mass_g.value == SERVO_G
     needed = sum(grams * mm for grams, mm in STRETCHED.values()) * 1e-6 * GRAVITY
-    assert needed == pytest.approx(0.685, abs=0.001)
+    assert needed == pytest.approx(0.657, abs=0.001)
     rated = servo(arm).rated_torque
     assert rated is not None
     assert rated.value > 1.4 * needed
