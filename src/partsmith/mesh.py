@@ -78,11 +78,24 @@ class Mesh:
         return len(tri) > 0 and bool((counts % 2 == 0).all())
 
     def to_stl(self) -> bytes:
-        record = np.dtype([("normal", "<f4", 3), ("corners", "<f4", (3, 3)), ("attribute", "<u2")])
-        data = np.zeros(len(self.triangles), dtype=record)
+        data = np.zeros(len(self.triangles), dtype=_STL)
         data["normal"], data["corners"] = self.normals, self.corners
         header = b"partsmith, units: mm".ljust(80, b" ")
         return header + np.uint32(len(data)).tobytes() + data.tobytes()
+
+
+_STL = np.dtype([("normal", "<f4", 3), ("corners", "<f4", (3, 3)), ("attribute", "<u2")])
+
+
+def from_stl(data: bytes) -> Mesh:
+    """Lee un STL binario, el que escribe `Mesh.to_stl`."""
+    count = int.from_bytes(data[80:84], "little")
+    if len(data) != 84 + count * _STL.itemsize:
+        raise ValueError("the STL file is cut or is not binary")
+    corners = np.frombuffer(data, dtype=_STL, offset=84)["corners"].astype(np.float64)
+    if not np.isfinite(corners).all():
+        raise ValueError("the STL file has vertices that are not numbers")
+    return weld(corners.reshape(-1, 3), np.arange(3 * count, dtype=np.int64).reshape(-1, 3))
 
 
 def bounds(shape: Any) -> tuple[Floats, Floats]:
