@@ -15,7 +15,7 @@ from partsmith.project.assembly import assemble
 from partsmith.project.coherence import check_coherence, known_components
 from partsmith.project.models import ActuatorSheet, Datasheet, PinSheet, Project
 
-ARM = Path(__file__).parent.parent / "examples" / "robot-arm.json"
+ARM = Path(__file__).parent / "projects" / "robot-arm.json"
 GRAVITY = 9.81
 
 SERVO_G = 55
