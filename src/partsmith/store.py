@@ -6,6 +6,7 @@ contenido: pedir dos veces lo mismo da la misma pieza, sin construirla otra vez.
 
 from __future__ import annotations
 
+import errno
 import hashlib
 import json
 import os
@@ -66,13 +67,7 @@ class Store:
                 (staging / FILES[kind]).write_bytes(data)
             (staging / FILES["py"]).write_text(part.script, encoding="utf-8")
             (staging / "part.json").write_text(part.model_dump_json(indent=2), encoding="utf-8")
-            target = self.parts / part.id
-            try:
-                staging.rename(target)
-            except OSError:
-                # Otra petición igual llegó antes: su carpeta tiene lo mismo. Solo se cambia la
-                # ficha, que lleva el título y la fecha de esta vez.
-                (staging / "part.json").replace(target / "part.json")
+            _put(staging, self.parts / part.id)
         finally:
             shutil.rmtree(staging, ignore_errors=True)
 
@@ -118,4 +113,32 @@ class Store:
         for folder in list(self.parts.iterdir()):
             part = self.find(folder.name)
             if part is not None and part.design == design:
-                shutil.rmtree(folder)
+                self._discard(folder)
+
+    def _discard(self, folder: Path) -> None:
+        """Quita la carpeta de una vez y luego la vacía: nadie llega a ver media pieza."""
+        bin_ = Path(tempfile.mkdtemp(prefix=".old-", dir=self.parts))
+        try:
+            folder.rename(bin_ / folder.name)
+        except FileNotFoundError:
+            pass  # Otra petición la borró antes, que es lo que se quería.
+        finally:
+            shutil.rmtree(bin_, ignore_errors=True)
+
+
+def _put(staging: Path, target: Path) -> None:
+    while True:
+        try:
+            staging.rename(target)
+        except OSError as error:
+            if error.errno not in (errno.EEXIST, errno.ENOTEMPTY):
+                raise
+        else:
+            return
+        try:
+            # Otra petición igual llegó antes: su carpeta tiene lo mismo. Solo se cambia la
+            # ficha, que lleva el título y la fecha de esta vez.
+            (staging / "part.json").replace(target / "part.json")
+        except FileNotFoundError:
+            continue  # Y entre medias la han borrado: su sitio vuelve a estar libre.
+        return

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import contextlib
 import io
 import struct
 from concurrent.futures import ThreadPoolExecutor
@@ -107,3 +108,24 @@ def test_a_damaged_record_is_ignored(workshop: Workshop) -> None:
     assert workshop.store.list() == []
     assert workshop.make_from_template("standoff").id == part.id
     assert len(workshop.store.list()) == 1
+
+
+def test_deleting_while_the_same_part_is_saved(workshop: Workshop) -> None:
+    """Lo cazó dejavu: borrar a trozos dejaba a la otra petición sin carpeta a mitad."""
+    part = workshop.make_from_template("standoff")
+    files = {kind: workshop.store.file(part.id, kind).read_bytes() for kind in ("stl", "png")}
+
+    def erase() -> None:
+        with contextlib.suppress(NotFoundError):
+            workshop.store.delete(part.id)
+
+    with ThreadPoolExecutor(8) as pool:
+        turns = [
+            pool.submit(erase) if turn % 2 else pool.submit(workshop.store.save, part, files)
+            for turn in range(400)
+        ]
+    for turn in turns:
+        turn.result()
+    workshop.store.save(part, files)
+    assert workshop.store.file(part.id, "stl").read_bytes() == files["stl"]
+    assert [folder.name for folder in workshop.store.parts.iterdir()] == [part.id]
