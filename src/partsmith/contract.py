@@ -26,7 +26,9 @@ def read_specs(script: str) -> dict[str, ParamSpec]:
     try:
         tree = ast.parse(script)
     except (SyntaxError, ValueError, RecursionError, MemoryError) as error:
-        where = f"line {error.lineno}: " if isinstance(error, SyntaxError) else ""
+        # Algunos errores de sintaxis no tienen línea, como un byte nulo.
+        line = error.lineno if isinstance(error, SyntaxError) else None
+        where = f"line {line}: " if line else ""
         reason = error.msg if isinstance(error, SyntaxError) else str(error)
         raise ContractError(f"{where}the script is not valid Python: {reason}") from error
     functions = {node.name: node for node in tree.body if isinstance(node, ast.FunctionDef)}

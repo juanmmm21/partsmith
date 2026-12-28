@@ -43,7 +43,16 @@ PARAMS = {
 
 def build(p):
     bolt = screw("M4")
-    side = [(0, 0), (p.reach, 0), (p.reach, 12), (p.reach - 5, 12), (p.reach - 5, 5), (5, 5), (5, 40), (0, 40)]
+    side = [
+        (0, 0),
+        (p.reach, 0),
+        (p.reach, 12),
+        (p.reach - 5, 12),
+        (p.reach - 5, 5),
+        (5, 5),
+        (5, 40),
+        (0, 40),
+    ]
     hook = cq.Workplane("XY").polyline(side).close().extrude(p.width)
     hole = cq.Workplane("YZ").center(28, p.width / 2).circle(bolt.clearance / 2).extrude(5)
     return hook.cut(hole)
