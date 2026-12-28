@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import anyio
 from mcp.server.mcpserver import Image, MCPServer
@@ -29,6 +30,9 @@ from partsmith.models import (
     Requirements,
     Vec3,
 )
+from partsmith.project.guide import planning_guide
+from partsmith.project.models import Project
+from partsmith.project.planner import Changes, Planned, Planner, Review
 from partsmith.templates import TEMPLATES
 from partsmith.workshop import Workshop
 
@@ -42,11 +46,19 @@ other printed part, or wants to change one made before.
 3. If `printable` is false, fix the script with what `findings` says and call it again. Do not hand
    over a part with errors. Look at partsmith_preview before saying it is right.
 4. Give the person the preview image and the STL (`files`), the size and any warning.
-To change measurements of a part that already exists, partsmith_adjust; do not rewrite it."""
+To change measurements of a part that already exists, partsmith_adjust; do not rewrite it.
+
+It also plans whole projects: something with electronics or several parts that fit together, such as
+a robot, a camera that turns or a plant waterer. Then read partsmith_project_guide first and keep
+the project in partsmith (partsmith_project_start, partsmith_project_change), not in the chat.
+To go on with one from another day, look in partsmith_projects."""
 
 _READ = ToolAnnotations(read_only_hint=True, open_world_hint=False)
 _MAKE = ToolAnnotations(
     read_only_hint=False, destructive_hint=False, idempotent_hint=True, open_world_hint=False
+)
+_ADD = ToolAnnotations(
+    read_only_hint=False, destructive_hint=False, idempotent_hint=False, open_world_hint=False
 )
 _DELETE = ToolAnnotations(
     read_only_hint=False, destructive_hint=True, idempotent_hint=True, open_world_hint=False
@@ -84,8 +96,27 @@ class TemplateBrief(Model):
     controls: dict[str, ParamSpec]
 
 
+class ProjectOut(Model):
+    id: str
+    version: int
+    #: Solo al abrirlo: quien lo acaba de cambiar ya sabe lo que ha mandado.
+    project: Project | None = None
+    review: Review
+    changes: Changes | None = None
+
+
+class ProjectBrief(Model):
+    id: str
+    title: str
+    request: str
+    version: int
+    note: str
+    updated: str
+
+
 def create_server(workshop: Workshop | None = None) -> MCPServer:
     shop = workshop or Workshop()
+    planner = Planner(shop.store)
     server = MCPServer(name="partsmith", version=__version__, instructions=INSTRUCTIONS)
 
     async def run[T](work: Callable[[], T]) -> T:
@@ -108,6 +139,16 @@ def create_server(workshop: Workshop | None = None) -> MCPServer:
             files=Files(
                 preview_png=path("png"), stl=path("stl"), step=path("step"), script=path("py")
             ),
+        )
+
+    def outcome(planned: Planned, *, whole: bool = False) -> ProjectOut:
+        saved = planned.saved
+        return ProjectOut(
+            id=saved.id,
+            version=saved.version,
+            project=saved.project if whole else None,
+            review=planned.review,
+            changes=planned.changes,
         )
 
     @server.tool(name="partsmith_guide", annotations=_READ)
@@ -191,6 +232,69 @@ def create_server(workshop: Workshop | None = None) -> MCPServer:
     async def delete(part_id: str) -> str:
         """Delete a design with every measurement tried for it. Only when the person asks."""
         await run(lambda: shop.store.delete(part_id))
+        return "deleted"
+
+    @server.tool(name="partsmith_project_guide", annotations=_READ)
+    async def project_guide() -> str:
+        """How to plan a whole project: what to ask, the order to work in, every field of the
+        document, the catalogue and a complete example. Read it before starting one."""
+        return planning_guide()
+
+    @server.tool(name="partsmith_project_start", annotations=_ADD)
+    async def project_start(document: dict[str, Any], note: str = "") -> ProjectOut:
+        """Keep a new project and check it. `document` is what partsmith_project_guide describes.
+        Title and request are enough to start; the rest can come in later changes."""
+        return await run(lambda: outcome(planner.start(document, note)))
+
+    @server.tool(name="partsmith_project_change", annotations=_ADD)
+    async def project_change(
+        project_id: str,
+        put: dict[str, Any] | None = None,
+        remove: dict[str, list[str]] | None = None,
+        note: str = "",
+    ) -> ProjectOut:
+        """Change a project, keep it as a new version and check it again. `put` has the sections to
+        change: in a list, an entry whose id exists changes only the fields it brings and a new one
+        is added. `remove` has the ids to take out of each section. `note` says what changed and
+        why. The answer says what is different and what is still wrong."""
+        return await run(lambda: outcome(planner.change(project_id, put, remove, note)))
+
+    @server.tool(name="partsmith_projects", annotations=_READ)
+    async def projects() -> list[ProjectBrief]:
+        """Projects kept so far, latest first."""
+        found = await run(planner.store.list)
+        return [
+            ProjectBrief(
+                id=saved.id,
+                title=saved.project.title,
+                request=saved.project.request,
+                version=saved.version,
+                note=saved.note,
+                updated=saved.created,
+            )
+            for saved in found
+        ]
+
+    @server.tool(name="partsmith_project", annotations=_READ)
+    async def project(project_id: str, version: int | None = None) -> ProjectOut:
+        """The whole document of a project and its checks, in its latest version or in another."""
+        return await run(lambda: outcome(planner.open(project_id, version), whole=True))
+
+    @server.tool(name="partsmith_project_restore", annotations=_ADD)
+    async def project_restore(project_id: str, version: int) -> ProjectOut:
+        """Go back to an earlier version. It is added as a new one, so nothing is lost."""
+        return await run(lambda: outcome(planner.restore(project_id, version)))
+
+    @server.tool(name="partsmith_project_preview", annotations=_READ)
+    async def project_preview(project_id: str, angles: dict[str, float] | None = None) -> Image:
+        """A drawing of everything mounted, for you to look at and to show. `angles` moves the
+        joints, in degrees. Bodies without a part are drawn as the space reserved for them."""
+        return Image(data=await run(lambda: planner.preview(project_id, angles)), format="png")
+
+    @server.tool(name="partsmith_project_delete", annotations=_DELETE)
+    async def project_delete(project_id: str) -> str:
+        """Delete a project with all its versions. Its parts stay. Only when the person asks."""
+        await run(lambda: planner.store.delete(project_id))
         return "deleted"
 
     return server
