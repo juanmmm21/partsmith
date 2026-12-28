@@ -15,7 +15,7 @@ Because the part is code with named measurements, changing the width later is a 
 There are three ways in, over the same engine:
 
 - **A web page** to ask for parts, turn them around in 3D and adjust them.
-- **An MCP server**, so an assistant you already use can design parts for you.
+- **An MCP server**, so an assistant you already use can design parts for you, or plan a project made of several.
 - **A command line** for ready-made parts and for scripts you write yourself.
 
 You bring the AI: a Claude or OpenAI key, a model running on your computer, or your own assistant through MCP. Without any of them, the six ready-made parts still work.
@@ -147,6 +147,26 @@ Any MCP client that starts a local server works the same way. The assistant read
 | `partsmith_preview` | The preview image |
 | `partsmith_delete` | Delete a part and all its versions |
 
+#### Planning a whole project
+
+Ask your assistant for something with several parts and bought components, such as a camera that turns, a tank level sensor or a robot. It asks what only you know, chooses the components and keeps every decision in partsmith as one document with all its versions. You can change your mind later and see what that affects.
+
+partsmith checks two things:
+
+- **The document does not contradict itself.** Every name exists, every component is mounted somewhere, a wire goes to a pin that is there and a motor can turn as far as its joint needs.
+- **It fits and it moves.** Components, parts and the room reserved for parts still to be designed are placed and moved through the travel of each joint, looking for collisions. The axis of each motor has to match its joint. If the project states a reach, it is measured.
+
+Loads, wiring, power, firmware, shopping and assembly steps can be written down, but partsmith does not verify them, and says so in every answer.
+
+| Tool | What it does |
+| --- | --- |
+| `partsmith_project_guide` | How to plan a project, with every field and an example |
+| `partsmith_project_start`, `partsmith_project_change` | Start a project, or change it and check it again |
+| `partsmith_projects`, `partsmith_project` | Projects kept so far, and one of them in any version |
+| `partsmith_project_restore` | Go back to an earlier version |
+| `partsmith_project_preview` | A drawing of everything mounted, with the joints where you want them |
+| `partsmith_project_delete` | Delete a project and all its versions |
+
 ### Command line
 
 ```console
@@ -198,9 +218,9 @@ stl = workshop.store.file(part.id, "stl")
 
 The last line has the finished part in `part`, or an `error`.
 
-## Where parts are kept
+## Where parts and projects are kept
 
-In your user data folder, `~/.local/share/partsmith` on most systems, or wherever `PARTSMITH_HOME` points. Each part is a folder with its script, report and files, named after its content: asking twice for the same thing builds it once.
+In your user data folder, `~/.local/share/partsmith` on most systems, or wherever `PARTSMITH_HOME` points. Each part is a folder with its script, report and files, named after its content: asking twice for the same thing builds it once. Each project is a folder with one file per version.
 
 ## Layout
 
@@ -217,6 +237,7 @@ src/partsmith/
   workshop.py       the engine: make, adjust, keep
   store.py          parts on disk
   guide.py          the instructions given to the AI
+  project/          whole projects: the document, its versions and its checks
   designer.py       ask, build, correct
   providers.py      Claude, OpenAI-compatible and local models
   api.py  mcp.py  __main__.py

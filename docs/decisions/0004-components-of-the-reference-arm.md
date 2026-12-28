@@ -1,5 +1,7 @@
 # 0004. Bus servos for the reference arm, and components described as data
 
+> The arm is a test case (`tests/projects/robot-arm.json`), not what partsmith is for. The decision that reaches every project is that it can bring its own components.
+
 ## Context
 
 The robot arm of ADR 0003 needs real components before anything about it can be calculated. The catalogue has none of them, and a catalogue will never have everything a project asks for.

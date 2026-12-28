@@ -47,4 +47,4 @@ When the document changes, the stages whose fingerprint changed run again and th
 
 The checks cannot promise that something works the first time. Friction, a weak clone or a bad solder joint are not in the document. What they can do is leave only that kind of surprise, and the bring-up tests are there to find it one step at a time.
 
-A robot arm is the reference case. A stage counts as done when it works for the arm.
+The planner is for any project: a robot arm is one example of what someone may ask for. A stage counts as done when it works for projects that have little in common, such as one that moves and one that does not. ADR 0006 says how a person's assistant uses it.
