@@ -157,6 +157,12 @@ def test_compatible_services_get_the_whole_conversation() -> None:
         (httpx.Response(200, text="<html>"), "unexpected"),
         (httpx.Response(200, json={"choices": []}), "unexpected"),
         (httpx.Response(200, json={"choices": [{"message": {"content": ""}}]}), "nothing"),
+        (
+            httpx.Response(
+                200, json={"choices": [{"message": {"content": ""}, "finish_reason": "length"}]}
+            ),
+            "longer context",
+        ),
     ],
 )
 def test_service_failures_are_told_in_words(response: httpx.Response, message: str) -> None:

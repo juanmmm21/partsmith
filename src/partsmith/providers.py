@@ -175,8 +175,12 @@ def _content(response: httpx.Response) -> str:
     try:
         choices: Sequence[Any] = response.json()["choices"]
         content = choices[0]["message"]["content"]
-    except (ValueError, KeyError, IndexError, TypeError):
+        cut = choices[0].get("finish_reason") == "length"
+    except (ValueError, KeyError, IndexError, TypeError, AttributeError):
         raise ProviderError("the model service answered something unexpected") from None
+    if cut:
+        # Es lo que hace Ollama con su contexto de serie: a medias no hay pieza que construir.
+        raise ProviderError("the model ran out of room before finishing: give it a longer context")
     if not isinstance(content, str) or not content.strip():
         raise ProviderError("the model answered nothing")
     return content

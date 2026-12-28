@@ -244,7 +244,8 @@ No printer, AI key or network is needed to run the tests.
 - **`doctor` says bubblewrap cannot create user namespaces.** Ubuntu 24.04 and later block them for programs without an AppArmor profile. Add a profile for `/usr/bin/bwrap` with the `userns` permission, or set `kernel.apparmor_restrict_unprivileged_userns=0` if you accept that for the whole system. Inside a container, namespaces have to be allowed from outside.
 - **The page answers "Invalid host header".** It was opened with a name the server does not know. Start it with `--allow-host` and that name.
 - **The local model does not appear in the list.** partsmith asks for `/models` at the address in `PARTSMITH_LOCAL_URL`. Check that the model server is running and that the address ends in `/v1`.
-- **A small local model does not get the part right.** Three attempts may not be enough for one. Start from a ready-made part and ask for a change, or use a larger model.
+- **"The model ran out of room before finishing".** The instructions, the script, its corrections and any reasoning share one context, and Ollama may start with 4,096 tokens. Raise it, for example with `OLLAMA_CONTEXT_LENGTH=16384`.
+- **A small local model does not get the part right.** Three attempts are often not enough for a model of around 4 billion parameters. Start from a ready-made part and move its sliders, or use a larger model.
 
 ## License
 
