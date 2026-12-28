@@ -61,6 +61,10 @@ select = ["E", "W", "F", "I", "B", "UP", "SIM", "RUF", "ASYNC", "PTH", "BLE", "T
 # signo que toca entre medidas, no una equis mal escrita.
 ignore = ["TRY003", "RUF001", "RUF002", "RUF003", "RUF005"]
 
+[tool.ruff.lint.per-file-ignores]
+# Texto para la IA: partir sus líneas no lo hace más legible.
+"src/partsmith/guide.py" = ["E501"]
+
 [tool.mypy]
 python_version = "3.12"
 strict = true
@@ -82,7 +86,7 @@ ignore_errors = true
 
 # mypy da por imposible lo que sigue a comparar una tupla de decimales con una de enteros.
 [[tool.mypy.overrides]]
-module = ["test_*"]
+module = ["test_inspection"]
 warn_unreachable = false
 
 [tool.pytest.ini_options]

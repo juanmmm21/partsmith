@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import threading
 from collections.abc import Mapping
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any, Literal
 
@@ -19,6 +20,14 @@ from partsmith.wire import WireError, pack, unpack
 
 Origin = Literal["template", "assistant", "ai"]
 MAX_TITLE = 80
+
+
+@dataclass(frozen=True, slots=True)
+class Draft:
+    """Una pieza construida y medida, aún sin guardar. Sin ficheros si ya estaba guardada."""
+
+    part: Part
+    files: Mapping[str, bytes]
 
 
 class Workshop:
@@ -66,6 +75,31 @@ class Workshop:
         requirements: Requirements | None = None,
     ) -> Part:
         """Construye la pieza, la mide y la guarda. Si ya estaba hecha, la devuelve al momento."""
+        draft = self.draft(
+            script,
+            params,
+            title=title,
+            request=request,
+            origin=origin,
+            requirements=requirements,
+        )
+        return self.keep(draft)
+
+    def keep(self, draft: Draft) -> Part:
+        self.store.save(draft.part, draft.files)
+        return draft.part
+
+    def draft(
+        self,
+        script: str,
+        params: Mapping[str, ParamValue] | None = None,
+        *,
+        title: str,
+        request: str = "",
+        origin: Origin = "assistant",
+        requirements: Requirements | None = None,
+    ) -> Draft:
+        """Como `make`, sin guardarla: los intentos fallidos de la IA no llenan la estantería."""
         specs = read_specs(script)
         values = resolve(specs, params)
         requirements = requirements or Requirements()
@@ -92,8 +126,7 @@ class Workshop:
             requirements=requirements,
             report=report,
         )
-        self.store.save(part, files)
-        return part
+        return Draft(part, files)
 
     def adjust(self, identifier: str, params: Mapping[str, ParamValue]) -> Part:
         """La misma pieza con otras medidas; lo que no se nombra se queda como estaba."""
@@ -103,13 +136,9 @@ class Workshop:
             {**part.params, **params},
             title=part.title,
             request=part.request,
-            origin=self._origin(part),
+            origin=part.origin,
             requirements=part.requirements,
         )
-
-    @staticmethod
-    def _origin(part: Part) -> Origin:
-        return part.origin
 
     def _build(
         self,
