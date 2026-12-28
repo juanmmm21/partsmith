@@ -73,6 +73,7 @@ def design(
     message = _first_message(request, requirements, previous)
     best: Draft | None = None
     failure: PartsmithError | None = None
+    problems: tuple[str, ...]
     for attempt in range(1, attempts + 1):
         yield Step("designing", attempt)
         title, script = _read_answer(conversation.ask(message))

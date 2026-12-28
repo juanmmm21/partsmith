@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Iterator
 from types import SimpleNamespace
 from typing import Any
 
@@ -47,7 +48,7 @@ class Scripted:
         return self.answers.pop(0)
 
 
-def finish(steps: Any) -> Step:
+def finish(steps: Iterator[Step]) -> Step:
     return list(steps)[-1]
 
 
