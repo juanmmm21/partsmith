@@ -1375,6 +1375,10 @@ a.version {
   color: var(--quiet);
 }
 
+.programs li {
+  padding: 0.25rem 0;
+}
+
 .unchecked {
   padding: 0.5rem 0 0 1rem;
   list-style: disc;

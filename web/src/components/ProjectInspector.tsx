@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useState } from 'react'
-import { sentence, wiringUrl } from '../api.ts'
+import { programUrl, sentence, wiringUrl } from '../api.ts'
 import { changeLines, done, motorLine, named, PENDING, type Ready, sorted, type View, when, wireDetails } from '../project.ts'
 import { projectLink } from '../route.ts'
 import type { Angles, Hinge, Issue, MotorLoad, ProjectDetail, ProjectScene, Review, WireLine, Wiring } from '../types.ts'
@@ -83,6 +83,19 @@ export function ProjectInspector(props: Props) {
         <section>
           <h2>What is in it</h2>
           <Contents scene={scene} picked={picked} onPick={props.onPick} />
+        </section>
+      )}
+      {project.programmed.length > 0 && (
+        <section>
+          <h2>For the board</h2>
+          <ul className="programs">
+            {project.programmed.map((name) => (
+              <li key={name}>
+                <a className="quiet" href={programUrl(project.id, name, project.version)} download>{name}</a>
+              </li>
+            ))}
+          </ul>
+          <p className="hint">Keep both files in the same folder. The second one has the pins and the limits of this version.</p>
         </section>
       )}
       <section>
@@ -233,7 +246,7 @@ function Checks({ review, scene, wiring, ready, picked, onPick }: ChecksProps) {
           <ul className="findings">{notes.map(row)}</ul>
         </Fold>
       )}
-      <Fold title={`${review.not_checked.length} things nobody has checked`}>
+      <Fold title={review.not_checked.length === 1 ? 'One thing nobody has checked' : `${review.not_checked.length} things nobody has checked`}>
         <p className="hint">partsmith does not verify these. Go over them before you buy or connect anything.</p>
         <ul className="unchecked">
           {review.not_checked.map((stage) => <li key={stage}>{PENDING[stage]}</li>)}

@@ -103,7 +103,7 @@ test('the verdict never says more than what was checked', () => {
 })
 
 test('a stage that went well says so, and not that it is pending', () => {
-  for (const stage of ['coherence', 'assembly', 'wiring', 'loads', 'power', 'shopping', 'build'] as const) expect(done(stage, null)).not.toBe(PENDING[stage])
+  for (const stage of ['coherence', 'assembly', 'wiring', 'loads', 'power', 'firmware', 'shopping', 'build'] as const) expect(done(stage, null)).not.toBe(PENDING[stage])
 })
 
 test('a motor says what it carries and what it can hold', () => {

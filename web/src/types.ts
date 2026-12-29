@@ -123,6 +123,8 @@ export interface ProjectDetail extends ProjectLine {
   listed: boolean
   /** Hay pasos de montaje que enseñar. */
   stepped: boolean
+  /** Los ficheros que hay que llevar a la placa; vacío si no hay programa. */
+  programmed: string[]
   changes: Changes | null
   versions: VersionLine[]
 }

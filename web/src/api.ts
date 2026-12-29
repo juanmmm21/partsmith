@@ -83,6 +83,8 @@ export const getManual = (id: string, version: number, signal: AbortSignal) =>
   request<Manual>(versioned(`projects/${id}/manual`, version), { signal })
 export const stepUrl = (id: string, version: number, step: string) =>
   `/api/${versioned(`projects/${id}/steps/${encodeURIComponent(step)}`, version)}`
+export const programUrl = (id: string, name: string, version: number) =>
+  `/api/${versioned(`projects/${id}/firmware/${encodeURIComponent(name)}`, version)}`
 export const wiringUrl = (id: string, version: number) => `/api/${versioned(`projects/${id}/svg`, version)}`
 export const restoreProject = (id: string, version: number) =>
   request<ProjectDetail>(`projects/${id}/restore`, post({ version }))

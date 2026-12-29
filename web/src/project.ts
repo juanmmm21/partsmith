@@ -9,6 +9,7 @@ export function done(stage: ProjectStage, scene: ProjectScene | null): string {
   if (stage === 'power') return 'The supply, connectors and wires carry the working current'
   if (stage === 'build') return 'The steps can be done in that order'
   if (stage === 'loads') return 'The motors can lift the weight in every pose'
+  if (stage === 'firmware') return 'The program ran on a simulated board without mistakes'
   if (stage === 'shopping') return 'What to buy is counted from the plan'
   if (stage !== 'assembly') return PENDING[stage]
   const moves = scene?.joints.some((joint) => joint.turns)
@@ -21,7 +22,7 @@ export const PENDING: Record<ProjectStage, string> = {
   loads: 'Whether the motors can hold the weight',
   wiring: 'Pins, voltages and cable lengths',
   power: 'Whether the supply and the wires carry the current',
-  firmware: 'Whether the firmware compiles and respects the joints',
+  firmware: 'Whether the program of the board does what it should',
   shopping: 'Whether the shopping list is complete',
   build: 'Assembly steps and first tests',
 }
