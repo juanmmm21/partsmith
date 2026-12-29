@@ -9,6 +9,7 @@ from pathlib import Path
 from partsmith import __version__, sandbox
 from partsmith.errors import ParamError, PartsmithError
 from partsmith.models import ParamValue, Part, Severity
+from partsmith.project.program import can_compile
 from partsmith.templates import TEMPLATES
 from partsmith.workshop import Workshop
 
@@ -150,6 +151,8 @@ def _doctor(_: argparse.Namespace) -> int:
             "sandbox: bubblewrap is installed but the system does not let it create user "
             "namespaces. Until then only the ready-made parts work"
         )
+    # Solo hace falta para probar programas de Arduino: que falte no estropea nada más.
+    print(f"arduino: {'ready' if can_compile() else 'missing, install g++ to try sketches'}")
     print(f"parts: {Workshop().store.parts}")
     return 0 if ready else 1
 

@@ -19,6 +19,7 @@ from partsmith.project.building import Manual, check_building, manual, picture
 from partsmith.project.coherence import check_coherence
 from partsmith.project.drawing import paint
 from partsmith.project.fastening import check_fastening
+from partsmith.project.firmware import Files, Moved, check_firmware, firmware_files
 from partsmith.project.lengths import check_lengths
 from partsmith.project.loads import MotorLoad, check_loads, motorised
 from partsmith.project.models import Issue, Project, Stage
@@ -62,6 +63,15 @@ class Review(Model):
     reach_mm: float | None = None
     #: Lo que el peso le pide a cada motor en su peor postura.
     motors: tuple[MotorLoad, ...] = ()
+
+
+class Board(Model):
+    """El programa de la placa con lo que genera partsmith, y lo que ha hecho al ejecutarlo."""
+
+    files: tuple[Files, ...]
+    issues: tuple[Issue, ...]
+    #: Hasta dónde lleva cada articulación durante la prueba.
+    moves: tuple[Moved, ...]
 
 
 class Changes(Model):
@@ -143,6 +153,11 @@ class Planner:
                 issues += power.issues
                 if power.counted:
                     done.append(Stage.POWER)
+            if project.firmware is not None and not _wrong(wiring):
+                behaviour = check_firmware(project, stored_meshes(self._parts))
+                issues += behaviour.issues
+                if behaviour.counted:
+                    done.append(Stage.FIRMWARE)
         # Mientras nadie haya buscado nada, la lista existe pero no hay compra que comprobar.
         if coherent and (project.offers or project.owned):
             issues += shopping(project, self._parts.find).issues
@@ -194,6 +209,15 @@ class Planner:
         if wrong:
             raise ProjectError(f"the list cannot be made until this is fixed: {'; '.join(wrong)}")
         return shopping(project, self._parts.find)
+
+    def firmware(self, identifier: str, version: int | None = None) -> Board:
+        """Lo que hay que llevar a la placa, y lo que hace al probarlo."""
+        project = self.store.get(identifier, version).project
+        files = firmware_files(project)
+        if _wrong(check_wiring(project).issues):
+            raise ProjectError("some wires are wrong: fix them before trying the firmware")
+        behaviour = check_firmware(project, stored_meshes(self._parts))
+        return Board(files=files, issues=behaviour.issues, moves=behaviour.moves)
 
     def manual(self, identifier: str, version: int | None = None) -> Manual:
         """Los pasos del montaje, con lo que lleva cada uno, y lo que se mide antes de encender."""

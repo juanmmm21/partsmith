@@ -65,7 +65,17 @@ with or without motors.
    is already there, and that the screwdriver reaches the screws. Look at each
    partsmith_project_step. Then write the `trials`, the first ones without power: start from the
    `first_checks` of partsmith_project_manual.
-9. **Firmware**, if there is a board to program.
+9. **Program the board**, if there is one. Put the program in `firmware`, for `arduino` (it also covers
+   the ESP32) or `micropython`. Never write a pin or an angle limit in it: include `project.h`, or
+   `import project`, which partsmith makes from the wiring and the joints. It has a constant per
+   wired pin (`PAN_SERVO_SIGNAL`), the travel of each joint (`PAN_LOW`, `PAN_HIGH`) and, for each
+   joint with `drive`, a function that turns an angle into what its servo is sent and never leaves
+   the travel: `panCommand(30)` in Arduino, `project.pan_command(30)` in MicroPython.
+   partsmith runs it on a simulated board for ten seconds after the last of its `inputs`: write
+   there what the person would do, so that every joint moves and every pin is used. Then read
+   partsmith_project_firmware, which has the files to give the person.
+   In Arduino it imitates Servo, ESP32Servo, SCServo, Wire, WiFi and WebServer; in MicroPython,
+   `machine` and `time`. Another library is not an error, but then nothing is checked.
 
 Send small changes with partsmith_project_change instead of the whole document.
 
@@ -99,6 +109,11 @@ Low voltage only, from a bought power supply. No mains wiring and no home-made l
   distance from the axis of `measured_from` to that point. With `"measure": "payload"` and `least` in
   g or kg, that weight hangs from the tip when the motors are checked.
 - `up` is the way up seen from the base body, `[0, 0, 1]` unless it hangs on a wall or a ceiling.
+- `drive` says what the servo of a joint is sent: `at_zero` for 0°, which depends on how the horn is put
+  on, and `per_degree` more for each degree. They are microseconds for a servo with pulses. On a
+  serial bus they are steps, and `bus_id` is its number.
+- `gpio` is the number a program knows a pin by, when its name does not have it (`IO14`, `GP2` and `A0`
+  do). With two, the first one receives and the second one sends.
 - `rated_torque` is what a motor can keep up; `stall_torque`, what it gives for a moment. If the
   datasheet has only the second, leave the first out: a third of it is counted.
 - `low_volts` and `high_volts` are what a `power-out` or `output` pin gives, and what any other pin

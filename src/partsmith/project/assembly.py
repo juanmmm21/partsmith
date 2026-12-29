@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import itertools
 import math
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 
 import numpy as np
@@ -108,6 +108,13 @@ def posed(project: Project, meshes: Meshes, angles: Mapping[str, float]) -> Mesh
     return mesh
 
 
+def first_hit(
+    project: Project, meshes: Meshes, poses: Iterable[Mapping[str, float]]
+) -> tuple[str, Mapping[str, float]] | None:
+    """La primera de esas posturas en la que se tocan dos cuerpos que montados no se tocaban."""
+    return _Assembler(project, meshes).first_hit(poses)
+
+
 def _issue(
     severity: Severity, message: str, *about: str, angles: Mapping[str, float] | None = None
 ) -> Issue:
@@ -163,6 +170,20 @@ class _Assembler:
             for body, volume in self._volumes.items()
         ]
         return joined(placed_bodies) if placed_bodies else None
+
+    def first_hit(
+        self, poses: Iterable[Mapping[str, float]]
+    ) -> tuple[str, Mapping[str, float]] | None:
+        apart = [pair for pair in self._pairs if not self._touch(*pair, {})]
+        for angles in poses:
+            for first, second in apart:
+                if self._touch(first, second, angles):
+                    return self._who(first, second, angles), angles
+        return None
+
+    def _touch(self, first: str, second: str, angles: Mapping[str, float]) -> bool:
+        poses = (self._skeleton.body_pose(body, angles) for body in (first, second))
+        return self._volumes[first].overlaps(self._volumes[second], *poses)
 
     def _fill(self, body: Body) -> list[_Element]:
         elements: list[_Element] = []
