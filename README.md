@@ -159,11 +159,15 @@ partsmith checks five things:
 - **The wires are long enough.** For each wire between two mounted components, it finds the pose of the joints that takes its ends farthest apart. A wire that cannot reach is an error, and one that would be left tight is a warning. If nothing says where a pin is, it can be anywhere in its component, and the report says when that matters. The distance is a straight line, so a cable that goes round a part needs more.
 - **The supply, the connectors and the wires carry the current.** What each component takes is followed back to its supply, so the first wire of a chain counts everything behind it. It finds a supply that is too small, a connector or a wire that is too thin, and long wires that leave too little voltage at the end. Motors are counted twice, at their rated load and stuck: the first has to fit, and the second is a warning.
 
+Once there are wires, the project has a wiring diagram, drawn from the same pins and wires that are checked. Each component is a box with its pins, and each wire is one line with its own number, its colour and a thickness that follows its gauge. A list says where each number goes, and what to cut: colour, gauge and length. Where grounds or supplies would cover the drawing, they are cut short and carry the same number at both ends.
+
 Loads, the path each cable takes, firmware, shopping and assembly steps can be written down, but partsmith does not verify them, and says so in every answer.
 
-The **Projects** section of the web page shows the result: everything mounted, a slider for each joint, the checks and the versions. Bought components are drawn dark, and the room kept for a part that does not exist yet is see-through. Choosing a collision puts the project in the pose where it happens. From there you can go back to an earlier version; for any other change, ask your assistant.
+The **Projects** section of the web page shows the result: everything mounted, a slider for each joint, the checks and the versions. Bought components are drawn dark, and the room kept for a part that does not exist yet is see-through. Choosing a collision puts the project in the pose where it happens. **Wiring** changes to the diagram, where choosing a problem lights up the wires it is about, and which can be saved as an SVG to print. From there you can go back to an earlier version; for any other change, ask your assistant.
 
 ![A camera that turns, with its joint moved 35 degrees, the checks it passed and what nobody has checked](docs/screenshots/project-light.png)
+
+![The wiring diagram of a robot arm with 17 numbered wires, and the ones a warning is about lit up](docs/screenshots/project-wiring.png)
 
 | Tool | What it does |
 | --- | --- |
@@ -172,6 +176,7 @@ The **Projects** section of the web page shows the result: everything mounted, a
 | `partsmith_projects`, `partsmith_project` | Projects kept so far, and one of them in any version |
 | `partsmith_project_restore` | Go back to an earlier version |
 | `partsmith_project_preview` | A drawing of everything mounted, with the joints where you want them |
+| `partsmith_project_wiring` | The wiring diagram, with the list of wires |
 | `partsmith_project_delete` | Delete a project and all its versions |
 
 ### Command line
@@ -215,6 +220,7 @@ stl = workshop.store.file(part.id, "stl")
 | `GET /api/projects` | List projects |
 | `GET /api/projects/{id}` · `DELETE /api/projects/{id}` | One project and its history · delete it |
 | `GET /api/projects/{id}/{scene,review,png}` | What to draw, its checks and a drawing |
+| `GET /api/projects/{id}/{wiring,svg}` | The wiring diagram with its list of wires · the same as a sheet to print |
 | `POST /api/projects/{id}/restore` | Go back to a version |
 | `POST /api/design` | Design with an AI. The key goes in the `X-Provider-Key` header |
 
