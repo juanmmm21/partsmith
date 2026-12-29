@@ -132,6 +132,9 @@ def wired_meter() -> dict[str, Any]:
             ],
         }.items()
     ]
+    document["datasheets"][0]["pins"][0]["max_ma"] = figure(1000)
+    for sheet, most in zip(document["datasheets"][1:3], (93, 15), strict=True):
+        sheet["peak_ma"] = figure(most)
     document["wires"] = [
         wire(name, start, end)
         for name, start, end in (
@@ -178,10 +181,10 @@ def test_different_projects_are_checked_the_same_way(
 ) -> None:
     review = planner.start(document).review
     assert review.ok, review.issues
-    assert review.checked == (Stage.COHERENCE, Stage.ASSEMBLY, Stage.WIRING)
+    assert review.checked == (Stage.COHERENCE, Stage.ASSEMBLY, Stage.WIRING, Stage.POWER)
     # Lo que aún no se comprueba se dice siempre.
     assert set(review.checked) | set(review.not_checked) == set(Stage)
-    assert Stage.POWER in review.not_checked
+    assert Stage.LOADS in review.not_checked
 
 
 def test_wires_are_not_called_checked_until_there_are_some(planner: Planner) -> None:
@@ -191,7 +194,10 @@ def test_wires_are_not_called_checked_until_there_are_some(planner: Planner) -> 
     plan = wired_meter()
     # Los cables no esperan a que haya cuerpos donde ponerlos.
     flat = planner.start(plan | {"bodies": []}).review
-    assert flat.checked == (Stage.COHERENCE, Stage.WIRING)
+    assert flat.checked == (Stage.COHERENCE, Stage.WIRING, Stage.POWER)
+    # Sin ningún consumo que contar, la corriente no se da por comprobada.
+    unknown = [sheet | {"peak_ma": None} for sheet in plan["datasheets"]]
+    assert planner.start(plan | {"datasheets": unknown}).review.checked[-1] is Stage.WIRING
     plan["wires"][0]["end"]["pin"] = "ghost"
     assert planner.start(plan).review.checked == (Stage.COHERENCE,)
 

@@ -37,6 +37,8 @@ with or without motors.
    z = 0: `part_at` and `part_rotate` bring them to their place in the body.
 6. **Wire it.** List in the datasheets every pin you use, with its voltages, and then one wire per
    conductor, including the supply and every ground. Nothing is checked until there is one wire.
+   Give `max_ma` for the supply and each connector, and `peak_ma` for whatever takes current: the
+   supply and the gauge of each wire are checked against them once no wire is wrong.
 7. **Firmware, offers, steps and trials.** Prices come from pages you have opened, with the date.
    The first trials are done without power.
 
@@ -68,6 +70,12 @@ Low voltage only, from a bought power supply. No mains wiring and no home-made l
   `bidirectional` pin gives when it sends.
 - `pwm` on an input means it needs PWM; on other pins, that they can give it. `analog` on an output
   means its signal is analog; on other pins, that they can read one.
+- `max_ma` is the most that can pass through a pin: what a supply gives or its connector stands.
+- `peak_ma` is the most a component takes by itself, without what hangs from its outputs; for a motor,
+  stalled. `rated_ma` is what it takes at its rated torque. If a component has several supply pins,
+  such as logic and motors, say what each one takes in `draws_ma`.
+- `efficiency` goes on the output of a switching converter, from 0 to 1. Without it, it is counted as
+  a linear regulator.
 - `bus` marks a pin made to share its line, as in I2C, SPI or a servo chain.
 - `through` names another pin of the same component joined to it inside, with nothing in between: the
   output of a servo chain, a 5 V pin that comes straight from the USB port, or a switch.

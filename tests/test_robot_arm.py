@@ -14,6 +14,7 @@ from partsmith.models import Severity
 from partsmith.project.assembly import assemble
 from partsmith.project.coherence import check_coherence, known_components
 from partsmith.project.models import ActuatorSheet, Datasheet, PinSheet, Project
+from partsmith.project.power import check_power
 from partsmith.project.wiring import check_wiring
 
 ARM = Path(__file__).parent / "projects" / "robot-arm.json"
@@ -145,3 +146,32 @@ def test_the_servos_hang_from_the_supply_through_the_board(arm: Project) -> None
     (power,) = [line for line in result.lines if line.kind == "power"]
     assert power.volts == pytest.approx((11.64, 12.36))
     assert {end.unit for end in power.ends} == {unit.id for unit in arm.units}
+
+
+def test_the_supply_holds_the_arm_at_work_but_not_with_every_servo_stalled(arm: Project) -> None:
+    result = check_power(arm)
+    (supply,) = result.supplies
+    assert (supply.working_ma, supply.peak_ma) == (5 * 900 + 200, 5 * 2700 + 200)
+    # En cada cadena, el primer cable lleva la corriente de todos los servos que cuelgan de él.
+    working = {load.wire: load.working_ma / 900 for load in result.wires}
+    chain = {"base": 2, "shoulder": 1, "elbow": 3, "wrist": 2, "gripper": 1}
+    for name, servos in chain.items():
+        assert working[f"{name}-vcc"] == pytest.approx(servos)
+        assert working[f"{name}-gnd"] == pytest.approx(servos)
+    assert not any(issue.severity is Severity.ERROR for issue in result.issues)
+    (stalled,) = [i.message for i in result.issues if i.severity is Severity.WARNING]
+    assert "supply +12V, 13.7 A of 5 A; board S1 VCC, 5.4 A of 3 A" in stalled
+
+
+def test_the_five_servos_cannot_hang_from_one_connector(arm: Project) -> None:
+    document = arm.model_dump(mode="json")
+    for wire in document["wires"]:
+        if wire["id"].startswith("elbow-"):
+            pin = wire["start"]["pin"].replace("S2", "B")
+            wire["start"] = {"unit": "shoulder-servo", "pin": pin}
+    issues = check_power(Project.model_validate(document)).issues
+    errors = [issue.message for issue in issues if issue.severity is Severity.ERROR]
+    assert errors == [
+        "board S1 VCC has to carry 4.5 A and stands 3 A",
+        "base-servo B VCC has to carry 3.6 A and stands 3 A",
+    ]

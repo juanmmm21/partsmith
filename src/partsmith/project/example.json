@@ -24,6 +24,7 @@
       "component": "sg90",
       "title": "SG90 micro servo",
       "mass_g": { "value": 9, "trust": "typical", "source": "figure repeated by distributors" },
+      "peak_ma": { "value": 600, "trust": "datasheet", "source": "Luxorparts SG90 datasheet, highest current" },
       "pins": [
         { "name": "signal", "role": "input", "pwm": true },
         {
@@ -45,6 +46,7 @@
       "component": "esp32-cam",
       "title": "ESP32-CAM",
       "mass_g": { "value": 10, "trust": "typical", "source": "Arducam ESP32-CAM guide" },
+      "peak_ma": { "value": 310, "trust": "typical", "source": "DFRobot DFR0602 page, flash at full brightness" },
       "pins": [
         {
           "name": "5V",

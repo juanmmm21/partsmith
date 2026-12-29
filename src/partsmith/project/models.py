@@ -67,7 +67,12 @@ class PinSheet(Model):
     high_volts: Fact | None = None
     #: Lo que da una patilla `bidirectional` cuando es ella la que manda.
     drives_volts: Fact | None = None
+    #: Lo más que puede pasar por ella: lo que da una fuente o lo que aguanta su conector.
     max_ma: Fact | None = None
+    #: Lo más que toma por esta entrada, cuando el componente tiene varias (lógica y motores).
+    draws_ma: Fact | None = None
+    #: De lo que toma un convertidor conmutado, qué parte entrega por esta salida, de 0 a 1.
+    efficiency: Fact | None = None
     #: En una entrada, que necesita PWM; en las demás, que lo puede dar. Con `analog`, al revés:
     #: una salida lo es, y una entrada lo puede leer.
     pwm: bool = False
@@ -78,6 +83,17 @@ class PinSheet(Model):
     through: Line | None = None
     #: Por qué no es un pin cualquiera: decide el arranque, lo usa la memoria, es solo de entrada…
     caution: str = Field(default="", max_length=200)
+
+    @model_validator(mode="after")
+    def _figures_in_their_place(self) -> Self:
+        if self.draws_ma is not None and self.role is not PinRole.POWER_IN:
+            raise ValueError("draws_ma goes on a power-in pin")
+        if self.efficiency is not None:
+            if self.role is not PinRole.POWER_OUT or self.through is not None:
+                raise ValueError("efficiency goes on a power-out pin that makes its own voltage")
+            if not 0 < self.efficiency.value <= 1:
+                raise ValueError("efficiency goes from 0 to 1")
+        return self
 
 
 class ActuatorSheet(Model):
@@ -109,6 +125,7 @@ class Datasheet(Model):
     title: Line
     mass_g: Fact
     idle_ma: Fact | None = None
+    #: Lo más que toma él solo, sin lo que cuelga de sus salidas. En un motor, bloqueado.
     peak_ma: Fact | None = None
     pins: tuple[PinSheet, ...] = Field(default=(), max_length=80)
     actuator: ActuatorSheet | None = None

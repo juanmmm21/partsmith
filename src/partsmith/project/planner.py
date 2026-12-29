@@ -16,6 +16,7 @@ from partsmith.models import Model, Severity
 from partsmith.project.assembly import assemble, posed, stored_meshes
 from partsmith.project.coherence import check_coherence
 from partsmith.project.models import Issue, Project, Stage
+from partsmith.project.power import check_power
 from partsmith.project.scene import Scene, scene
 from partsmith.project.stages import outdated
 from partsmith.project.store import ProjectStore, SavedProject
@@ -111,8 +112,15 @@ class Planner:
             reach = assembly.reach_mm
             done.append(Stage.ASSEMBLY)
         if coherent and project.wires:
-            issues += check_wiring(project).issues
+            wiring = check_wiring(project).issues
+            issues += wiring
             done.append(Stage.WIRING)
+            # Con los cables mal, la corriente sería la de otro circuito.
+            if not _wrong(wiring):
+                power = check_power(project)
+                issues += power.issues
+                if power.counted:
+                    done.append(Stage.POWER)
         return Review(
             ok=not _wrong(issues),
             issues=issues,
