@@ -86,7 +86,7 @@ test('the verdict never says more than what was checked', () => {
 })
 
 test('a stage that went well says so, and not that it is pending', () => {
-  for (const stage of ['coherence', 'assembly', 'wiring'] as const) expect(done(stage, null)).not.toBe(PENDING[stage])
+  for (const stage of ['coherence', 'assembly', 'wiring', 'power'] as const) expect(done(stage, null)).not.toBe(PENDING[stage])
 })
 
 test('issues keep their number when they are put in order', () => {

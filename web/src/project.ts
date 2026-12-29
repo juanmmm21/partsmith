@@ -6,6 +6,7 @@ import type { Angles, Changes, Issue, ProjectScene, ProjectStage, Review } from 
 export function done(stage: ProjectStage, scene: ProjectScene | null): string {
   if (stage === 'coherence') return 'The plan does not contradict itself'
   if (stage === 'wiring') return 'No wire joins pins that do not go together'
+  if (stage === 'power') return 'The supply, connectors and wires carry the working current'
   if (stage !== 'assembly') return PENDING[stage]
   const moves = scene?.joints.some((joint) => joint.turns)
   return moves ? 'Nothing takes the same place, and every joint makes its full travel' : 'Nothing takes the same place'
@@ -16,7 +17,7 @@ export const PENDING: Record<ProjectStage, string> = {
   assembly: 'Whether everything fits and moves',
   loads: 'Whether the motors can hold the weight',
   wiring: 'Pins, voltages and cable lengths',
-  power: 'Whether the power supply is enough',
+  power: 'Whether the supply and the wires carry the current',
   firmware: 'Whether the firmware compiles and respects the joints',
   shopping: 'Whether the shopping list is complete',
   build: 'Assembly steps and first tests',
