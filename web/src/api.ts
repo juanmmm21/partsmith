@@ -1,6 +1,7 @@
 import type {
   DesignStep,
   ParamValue,
+  Manual,
   Part,
   ProjectDetail,
   ProjectLine,
@@ -78,6 +79,10 @@ export const getWiring = (id: string, version: number, signal: AbortSignal) =>
   request<Wiring>(versioned(`projects/${id}/wiring`, version), { signal })
 export const getShopping = (id: string, version: number, signal: AbortSignal) =>
   request<ShoppingList>(versioned(`projects/${id}/shopping`, version), { signal })
+export const getManual = (id: string, version: number, signal: AbortSignal) =>
+  request<Manual>(versioned(`projects/${id}/manual`, version), { signal })
+export const stepUrl = (id: string, version: number, step: string) =>
+  `/api/${versioned(`projects/${id}/steps/${encodeURIComponent(step)}`, version)}`
 export const wiringUrl = (id: string, version: number) => `/api/${versioned(`projects/${id}/svg`, version)}`
 export const restoreProject = (id: string, version: number) =>
   request<ProjectDetail>(`projects/${id}/restore`, post({ version }))

@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useState } from 'react'
 import { sentence, wiringUrl } from '../api.ts'
-import { changeLines, done, named, PENDING, sorted, type View, when, wireDetails } from '../project.ts'
+import { changeLines, done, named, PENDING, type Ready, sorted, type View, when, wireDetails } from '../project.ts'
 import { projectLink } from '../route.ts'
 import type { Angles, Hinge, Issue, ProjectDetail, ProjectScene, Review, WireLine, Wiring } from '../types.ts'
 import { Mark } from './Inspector.tsx'
@@ -14,7 +14,7 @@ interface Props {
   review: Review | null
   view: View
   wiring: Wiring | null
-  listed: boolean
+  ready: Ready
   angles: Angles
   picked: Picked
   problem: string | null
@@ -30,7 +30,7 @@ interface Props {
 const RECENT = 5
 
 export function ProjectInspector(props: Props) {
-  const { project, scene, review, view, wiring, listed, angles, picked, problem, working } = props
+  const { project, scene, review, view, wiring, ready, angles, picked, problem, working } = props
   const [asking, setAsking] = useState(false)
   const [all, setAll] = useState(false)
   useEffect(() => {
@@ -64,7 +64,7 @@ export function ProjectInspector(props: Props) {
       <section aria-busy={!review}>
         <h2>Checks</h2>
         {review ? (
-          <Checks review={review} scene={scene} wiring={wiring} listed={listed} picked={picked} onPick={props.onPick} />
+          <Checks review={review} scene={scene} wiring={wiring} ready={ready} picked={picked} onPick={props.onPick} />
         ) : (
           !problem && <p className="hint">Moving every joint to look for collisions…</p>
         )}
@@ -183,10 +183,10 @@ interface Picking {
 interface ChecksProps extends Picking {
   review: Review
   wiring: Wiring | null
-  listed: boolean
+  ready: Ready
 }
 
-function Checks({ review, scene, wiring, listed, picked, onPick }: ChecksProps) {
+function Checks({ review, scene, wiring, ready, picked, onPick }: ChecksProps) {
   const { serious, notes } = sorted(review.issues)
   const failed = new Set(review.issues.filter((issue) => issue.severity === 'error').map((issue) => issue.stage))
   const row = ({ issue, index }: { issue: Issue; index: number }) => (
@@ -195,7 +195,9 @@ function Checks({ review, scene, wiring, listed, picked, onPick }: ChecksProps) 
       issue={issue}
       visible={
         issue.stage === 'shopping'
-          ? listed
+          ? ready.listed
+          : issue.stage === 'build'
+          ? ready.stepped
           : (scene !== null && isDrawn(issue, scene)) || (wiring !== null && isWired(issue, wiring))
       }
       picked={picked !== null && 'issue' in picked && picked.issue === index}

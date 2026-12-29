@@ -7,6 +7,7 @@ export function done(stage: ProjectStage, scene: ProjectScene | null): string {
   if (stage === 'coherence') return 'The plan does not contradict itself'
   if (stage === 'wiring') return 'The wires join the right pins, and none is known to be too short'
   if (stage === 'power') return 'The supply, connectors and wires carry the working current'
+  if (stage === 'build') return 'The steps can be done in that order'
   if (stage === 'shopping') return 'What to buy is counted from the plan'
   if (stage !== 'assembly') return PENDING[stage]
   const moves = scene?.joints.some((joint) => joint.turns)
@@ -77,23 +78,26 @@ export function when(created: string): string {
   return Number.isNaN(date.getTime()) ? '' : WHEN.format(date)
 }
 
-export type View = 'mounted' | 'wiring' | 'shopping'
+export type View = 'mounted' | 'wiring' | 'shopping' | 'steps'
 
 export interface Ready {
   drawn: boolean
   wired: boolean
   listed: boolean
+  stepped: boolean
 }
 
 /** Las vistas que hay para un proyecto. Sin nada más que enseñar, queda la mesa vacía. */
-export function views({ drawn, wired, listed }: Ready): View[] {
-  const there: View[] = [...(wired ? ['wiring' as const] : []), ...(listed ? ['shopping' as const] : [])]
+export function views({ drawn, wired, listed, stepped }: Ready): View[] {
+  const extra: [View, boolean][] = [['wiring', wired], ['shopping', listed], ['steps', stepped]]
+  const there = extra.filter(([, has]) => has).map(([view]) => view)
   return drawn || there.length === 0 ? ['mounted', ...there] : there
 }
 
 /** Dónde se ve mejor un aviso. Uno con postura se entiende en los dos sitios: no se cambia. */
-export function viewFor(issue: Issue, now: View, wired: boolean, listed: boolean): View {
+export function viewFor(issue: Issue, now: View, { wired, listed, stepped }: Ready): View {
   if (issue.stage === 'shopping') return listed ? 'shopping' : now
+  if (issue.stage === 'build') return stepped ? 'steps' : now
   if (issue.stage !== 'wiring' && issue.stage !== 'power') return 'mounted'
   if (!wired || Object.keys(issue.angles).length > 0) return now
   return 'wiring'

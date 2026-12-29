@@ -121,6 +121,8 @@ export interface ProjectDetail extends ProjectLine {
   wired: boolean
   /** Se puede contar lo que hay que comprar. */
   listed: boolean
+  /** Hay pasos de montaje que enseñar. */
+  stepped: boolean
   changes: Changes | null
   versions: VersionLine[]
 }
@@ -236,4 +238,22 @@ export interface ShoppingList {
   totals: { currency: string; cost: string }[]
   complete: boolean
   left_out: string[]
+}
+
+export interface ManualStep {
+  number: number
+  id: string
+  title: string
+  text: string
+  tools: string[]
+  places: { id: string; title: string; kind: 'part' | 'component' }[]
+  screws: string[]
+  wires: { number: number; id: string; joins: string; colour: string; length: number }[]
+  /** Hay algo montado que dibujar. */
+  drawn: boolean
+}
+
+export interface Manual {
+  steps: ManualStep[]
+  first_checks: { do: string; expect: string; powered: boolean }[]
 }

@@ -102,7 +102,7 @@ test('the verdict never says more than what was checked', () => {
 })
 
 test('a stage that went well says so, and not that it is pending', () => {
-  for (const stage of ['coherence', 'assembly', 'wiring', 'power', 'shopping'] as const) expect(done(stage, null)).not.toBe(PENDING[stage])
+  for (const stage of ['coherence', 'assembly', 'wiring', 'power', 'shopping', 'build'] as const) expect(done(stage, null)).not.toBe(PENDING[stage])
 })
 
 test('issues keep their number when they are put in order', () => {
@@ -139,12 +139,16 @@ test('an issue lights the wires it names, or those of its components', () => {
   expect(wireDetails(wires[0]!)).toBe('Any colour, 22 AWG, 150 mm')
 })
 
+const has = (wired: boolean, listed: boolean) => ({ drawn: true, wired, listed, stepped: listed })
+
 test('a project shows the views it has', () => {
-  expect(views({ drawn: true, wired: true, listed: true })).toEqual(['mounted', 'wiring', 'shopping'])
-  expect(views({ drawn: false, wired: false, listed: true })).toEqual(['shopping'])
-  expect(views({ drawn: false, wired: false, listed: false })).toEqual(['mounted'])
-  expect(viewFor({ stage: 'shopping', angles: {} } as Issue, 'wiring', true, true)).toBe('shopping')
-  expect(viewFor({ stage: 'shopping', angles: {} } as Issue, 'wiring', true, false)).toBe('wiring')
+  expect(views({ drawn: true, wired: true, listed: true, stepped: false })).toEqual(['mounted', 'wiring', 'shopping'])
+  expect(views({ drawn: true, wired: false, listed: false, stepped: true })).toEqual(['mounted', 'steps'])
+  expect(viewFor({ stage: 'build', angles: {} } as Issue, 'mounted', has(true, true))).toBe('steps')
+  expect(views({ drawn: false, wired: false, listed: true, stepped: false })).toEqual(['shopping'])
+  expect(views({ drawn: false, wired: false, listed: false, stepped: false })).toEqual(['mounted'])
+  expect(viewFor({ stage: 'shopping', angles: {} } as Issue, 'wiring', has(true, true))).toBe('shopping')
+  expect(viewFor({ stage: 'shopping', angles: {} } as Issue, 'wiring', has(true, false))).toBe('wiring')
 })
 
 test('the shopping list is split by what is left to do', () => {
@@ -165,9 +169,9 @@ test('the shopping list is split by what is left to do', () => {
 
 test('an issue opens the view where it can be seen', () => {
   const issue = (stage: Issue['stage'], angles = {}): Issue => ({ stage, severity: 'error', message: '', about: [], angles })
-  expect(viewFor(issue('power'), 'mounted', true, true)).toBe('wiring')
-  expect(viewFor(issue('power'), 'mounted', false, true)).toBe('mounted')
-  expect(viewFor(issue('assembly'), 'wiring', true, true)).toBe('mounted')
-  expect(viewFor(issue('wiring', { pan: 90 }), 'mounted', true, true)).toBe('mounted')
-  expect(viewFor(issue('wiring', { pan: 90 }), 'wiring', true, true)).toBe('wiring')
+  expect(viewFor(issue('power'), 'mounted', has(true, true))).toBe('wiring')
+  expect(viewFor(issue('power'), 'mounted', has(false, true))).toBe('mounted')
+  expect(viewFor(issue('assembly'), 'wiring', has(true, true))).toBe('mounted')
+  expect(viewFor(issue('wiring', { pan: 90 }), 'mounted', has(true, true))).toBe('mounted')
+  expect(viewFor(issue('wiring', { pan: 90 }), 'wiring', has(true, true))).toBe('wiring')
 })

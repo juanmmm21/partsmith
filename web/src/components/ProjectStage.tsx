@@ -3,10 +3,11 @@ import { drawingUrl, fileUrl } from '../api.ts'
 import { size } from '../format.ts'
 import { money, projectVerdict, shelves, type View, views } from '../project.ts'
 import type { Tone } from '../rig.ts'
-import type { Angles, ProjectDetail, ProjectScene, Review, ShoppingList, Vec3, Wiring } from '../types.ts'
+import type { Angles, Manual, ProjectDetail, ProjectScene, Review, ShoppingList, Vec3, Wiring } from '../types.ts'
 import { useViewer } from '../useViewer.ts'
 import { Frame } from './icons.tsx'
 import { ShoppingSheet } from './ShoppingSheet.tsx'
+import { StepsSheet } from './StepsSheet.tsx'
 import { WiringSheet } from './WiringSheet.tsx'
 
 /** La mesa de trabajo, más grande que la cama: un proyecto no tiene que caber en la impresora. */
@@ -34,15 +35,21 @@ interface Props {
   view: View
   wiring: Wiring | null
   list: ShoppingList | null
+  manual: Manual | null
   onView: (view: View) => void
   onPick: (name: string | null) => void
 }
 
-const TITLES: Record<View, string> = { mounted: 'Mounted', wiring: 'Wiring', shopping: 'Shopping' }
+const TITLES: Record<View, string> = { mounted: 'Mounted', wiring: 'Wiring', shopping: 'Shopping', steps: 'Steps' }
 
 export function ProjectStage(props: Props) {
-  const { project, scene, review, problem, busy, pose, highlight, view, wiring, list } = props
-  const there = views({ drawn: project.drawable, wired: wiring !== null, listed: list !== null })
+  const { project, scene, review, problem, busy, pose, highlight, view, wiring, list, manual } = props
+  const there = views({
+    drawn: project.drawable,
+    wired: wiring !== null,
+    listed: list !== null,
+    stepped: manual !== null,
+  })
   const canvas = useRef<HTMLCanvasElement>(null)
   const shown = useRef<string | null>(null)
   const [measured, setMeasured] = useState<Vec3 | null>(null)
@@ -86,6 +93,10 @@ export function ProjectStage(props: Props) {
           </p>
         ) : view === 'shopping' ? (
           list && <Cost list={list} />
+        ) : view === 'steps' ? (
+          manual && (
+            <p className="measure">{manual.steps.length}<span>{manual.steps.length === 1 ? ' step' : ' steps'}</span></p>
+          )
         ) : (
           project.drawable && (
             <p className="measure">
@@ -109,6 +120,7 @@ export function ProjectStage(props: Props) {
         <WiringSheet key={project.id} title={project.title} wiring={wiring} highlight={highlight} onPick={props.onPick} />
       )}
       {view === 'shopping' && list && <ShoppingSheet key={project.id} title={project.title} list={list} />}
+      {view === 'steps' && manual && <StepsSheet key={project.id} project={project} manual={manual} />}
       {/* La mesa sigue montada detrás: volver a ella no la carga otra vez ni pierde el encuadre. */}
       <div className="bed" data-busy={busy} data-behind={view !== 'mounted'}>
         {state === 'flat' ? (
