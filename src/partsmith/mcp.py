@@ -30,6 +30,7 @@ from partsmith.models import (
     Requirements,
     Vec3,
 )
+from partsmith.project.drawing import to_png
 from partsmith.project.guide import planning_guide
 from partsmith.project.models import Project
 from partsmith.project.planner import Changes, Planned, Planner, Review
@@ -290,6 +291,14 @@ def create_server(workshop: Workshop | None = None) -> MCPServer:
         """A drawing of everything mounted, for you to look at and to show. `angles` moves the
         joints, in degrees. Bodies without a part are drawn as the space reserved for them."""
         return Image(data=await run(lambda: planner.preview(project_id, angles)), format="png")
+
+    @server.tool(name="partsmith_project_wiring", annotations=_READ)
+    async def project_wiring(project_id: str, version: int | None = None) -> Image:
+        """The wiring diagram, for you to look at and to show: each component with its pins, each
+        wire with its number, and a list with where it goes, its colour, gauge and length."""
+        return Image(
+            data=await run(lambda: to_png(planner.schematic(project_id, version))), format="png"
+        )
 
     @server.tool(name="partsmith_project_delete", annotations=_DELETE)
     async def project_delete(project_id: str) -> str:

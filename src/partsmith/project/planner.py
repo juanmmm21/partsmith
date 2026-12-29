@@ -19,6 +19,7 @@ from partsmith.project.lengths import check_lengths
 from partsmith.project.models import Issue, Project, Stage
 from partsmith.project.power import check_power
 from partsmith.project.scene import Scene, scene
+from partsmith.project.schematic import Schematic, schematic
 from partsmith.project.stages import outdated
 from partsmith.project.store import ProjectStore, SavedProject
 from partsmith.project.wiring import check_wiring
@@ -149,6 +150,10 @@ class Planner:
     def scene(self, identifier: str, version: int | None = None) -> Scene:
         """Lo mismo que `preview`, para que lo dibuje y lo mueva otro."""
         return scene(self.store.get(identifier, version).project, self._parts)
+
+    def schematic(self, identifier: str, version: int | None = None) -> Schematic:
+        """Qué se une con qué, colocado y listo para pintarlo."""
+        return schematic(self.store.get(identifier, version).project)
 
     def changes(self, saved: SavedProject) -> Changes | None:
         """Lo que cambió esa versión. `None` en la primera, o si la anterior no se puede leer."""

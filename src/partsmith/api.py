@@ -20,8 +20,11 @@ from partsmith.catalog import COMPONENTS
 from partsmith.designer import design, system_prompt
 from partsmith.errors import NotFoundError, PartsmithError, ProviderError, SandboxError
 from partsmith.models import Model, ParamSpec, ParamValue, Part, Printer, Requirements
+from partsmith.project.drawing import paint, to_svg
+from partsmith.project.models import End
 from partsmith.project.planner import Changes, Planner, Review
 from partsmith.project.scene import Scene, drawable
+from partsmith.project.schematic import wired
 from partsmith.project.store import SavedProject, VersionLine
 from partsmith.providers import PROVIDERS, Conversation, local_models, open_conversation
 from partsmith.templates import TEMPLATES
@@ -102,9 +105,33 @@ class ProjectLine(Model):
 
 class ProjectOut(ProjectLine):
     note: str
+    #: Que hay un esquema de cables que enseñar.
+    wired: bool
     #: Lo que cambió esta versión respecto a la anterior.
     changes: Changes | None
     versions: tuple[VersionLine, ...]
+
+
+class WireLine(Model):
+    """Un cable en la lista, con el número que lleva en el dibujo."""
+
+    number: int
+    id: str
+    start: End
+    end: End
+    colour: str
+    #: El color con el que se ha dibujado.
+    paint: str
+    awg: int
+    length: float
+
+
+class WiringOut(Model):
+    #: Solo el dibujo: la lista de cables va aparte, para que se pueda leer y tocar.
+    svg: str
+    width: float
+    wires: tuple[WireLine, ...]
+    unwired: tuple[str, ...]
 
 
 class RestoreIn(Model):
@@ -229,6 +256,39 @@ def create_app(
     def project_png(identifier: str, version: Version = None) -> Response:
         return Response(planner.preview(identifier, version=version), media_type="image/png")
 
+    @app.get("/api/projects/{identifier}/wiring")
+    def project_wiring(identifier: str, version: Version = None) -> WiringOut:
+        drawing = planner.schematic(identifier, version)
+        return WiringOut(
+            svg=to_svg(drawing, table=False),
+            width=drawing.width,
+            wires=tuple(
+                WireLine(
+                    number=trace.number,
+                    id=trace.wire.id,
+                    start=trace.wire.start,
+                    end=trace.wire.end,
+                    colour=trace.wire.colour,
+                    paint=paint(trace.wire),
+                    awg=trace.wire.awg,
+                    length=trace.wire.length,
+                )
+                for trace in drawing.traces
+            ),
+            unwired=drawing.unwired,
+        )
+
+    @app.get("/api/projects/{identifier}/svg")
+    def project_svg(identifier: str, version: Version = None) -> Response:
+        """La hoja entera, para guardarla o imprimirla."""
+        drawing = planner.schematic(identifier, version)
+        name = f"{_slug(drawing.title)}-wiring.svg"
+        return Response(
+            to_svg(drawing),
+            media_type="image/svg+xml",
+            headers={"Content-Disposition": f'attachment; filename="{name}"'},
+        )
+
     @app.post("/api/projects/{identifier}/restore")
     def project_restore(identifier: str, body: RestoreIn) -> ProjectOut:
         return _whole(planner, planner.back_to(identifier, body.version))
@@ -277,6 +337,7 @@ def _whole(planner: Planner, saved: SavedProject) -> ProjectOut:
     return ProjectOut(
         **_line(saved),
         note=saved.note,
+        wired=wired(saved.project),
         changes=planner.changes(saved),
         versions=planner.store.history(saved.id),
     )

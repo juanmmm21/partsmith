@@ -41,7 +41,8 @@ with or without motors.
    supply and the gauge of each wire are checked against them once no wire is wrong.
    `length` is compared with how far apart its ends get along the travel of the joints. Wires that
    cross a joint need slack: when a warning says one may be short, look up where its pins are and
-   put it in `place`, or make the wire longer.
+   put it in `place`, or make the wire longer. Give every wire its `colour`: it is drawn with it.
+   Then look at partsmith_project_wiring and show it: each wire has a number, to label them with.
 7. **Firmware, offers, steps and trials.** Prices come from pages you have opened, with the date.
    The first trials are done without power.
 
