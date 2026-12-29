@@ -15,8 +15,6 @@ from partsmith.project.models import Project
 from partsmith.project.wiring import Wiring, check_wiring
 from test_planner import camera, figure, wire, wired_meter
 
-LENGTHS = "the length of the wires is not checked: leave slack where a joint bends them"
-
 
 def checked(document: dict[str, Any]) -> Wiring:
     return check_wiring(Project.model_validate(document))
@@ -43,7 +41,7 @@ def unwire(document: dict[str, Any], *names: str) -> None:
 
 def test_a_good_plan_has_nothing_to_fix_and_says_what_it_did_not_look_at() -> None:
     result = checked(wired_meter())
-    assert [issue.message for issue in result.issues] == [LENGTHS]
+    assert [issue.message for issue in result.issues] == []
     kinds = [(line.kind, line.volts) for line in result.lines]
     # El VBUS de la placa es el mismo cable que su USB: una sola línea de 5 V.
     assert kinds == [("power", (4.75, 5.25)), ("ground", None), *[("signal", None)] * 3]

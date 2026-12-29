@@ -15,6 +15,7 @@ from partsmith.errors import NotFoundError, ProjectError
 from partsmith.models import Model, Severity
 from partsmith.project.assembly import assemble, posed, stored_meshes
 from partsmith.project.coherence import check_coherence
+from partsmith.project.lengths import check_lengths
 from partsmith.project.models import Issue, Project, Stage
 from partsmith.project.power import check_power
 from partsmith.project.scene import Scene, scene
@@ -113,7 +114,8 @@ class Planner:
             done.append(Stage.ASSEMBLY)
         if coherent and project.wires:
             wiring = check_wiring(project).issues
-            issues += wiring
+            # Un cable corto no cambia por dónde va la corriente: no impide calcularla.
+            issues += wiring + check_lengths(project).issues
             done.append(Stage.WIRING)
             # Con los cables mal, la corriente sería la de otro circuito.
             if not _wrong(wiring):

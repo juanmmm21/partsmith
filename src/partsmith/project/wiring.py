@@ -92,10 +92,6 @@ class _Checker:
             *self._shared_ground(),
             *self._loose_signals(),
             *self._cautions(),
-            _issue(
-                Severity.NOTE,
-                "the length of the wires is not checked: leave slack where a joint bends them",
-            ),
         ]
         return Wiring(issues=tuple(issues), lines=tuple(map(_line, self._nets)))
 

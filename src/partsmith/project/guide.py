@@ -39,6 +39,9 @@ with or without motors.
    conductor, including the supply and every ground. Nothing is checked until there is one wire.
    Give `max_ma` for the supply and each connector, and `peak_ma` for whatever takes current: the
    supply and the gauge of each wire are checked against them once no wire is wrong.
+   `length` is compared with how far apart its ends get along the travel of the joints. Wires that
+   cross a joint need slack: when a warning says one may be short, look up where its pins are and
+   put it in `place`, or make the wire longer.
 7. **Firmware, offers, steps and trials.** Prices come from pages you have opened, with the date.
    The first trials are done without power.
 
@@ -76,6 +79,8 @@ Low voltage only, from a bought power supply. No mains wiring and no home-made l
   such as logic and motors, say what each one takes in `draws_ma`.
 - `efficiency` goes on the output of a switching converter, from 0 to 1. Without it, it is counted as
   a linear regulator.
+- `place` is where the wire leaves the component, in the frame of its measurements, with its source.
+  Without it, the pin may be anywhere in the component.
 - `bus` marks a pin made to share its line, as in I2C, SPI or a servo chain.
 - `through` names another pin of the same component joined to it inside, with nothing in between: the
   output of a servo chain, a 5 V pin that comes straight from the USB port, or a switch.
