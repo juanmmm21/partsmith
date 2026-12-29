@@ -172,6 +172,19 @@ def test_long_thin_wires_leave_too_little_voltage() -> None:
     assert found(document) == []
 
 
+def test_a_loss_of_nothing_is_not_said() -> None:
+    """Una entrada que pide justo lo que se le da: un milivoltio de menos no es culpa del cable."""
+    document = wired_meter()
+    pin(document, "raspberry-pi-pico", "USB")["low_volts"] = figure(5)
+    pin(document, "usb-charger", "5V")["low_volts"] = figure(5)
+    for name in ("usb", "usb-gnd"):
+        change_wire(document, name, length=100, awg=10)
+    assert not any("lose" in text for one in Severity for text in found(document, one))
+    for name in ("usb", "usb-gnd"):
+        change_wire(document, name, length=1000, awg=22)
+    assert any("lose 0.0" in text for text in found(document))
+
+
 def test_two_wires_share_the_current() -> None:
     document = wired_meter()
     document["wires"].append(wire("usb-2", "charger 5V", "board USB") | {"length": 200})

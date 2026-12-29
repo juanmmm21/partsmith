@@ -51,6 +51,8 @@ COMFORTABLE = 0.5
 COPPER = 1 / 58
 #: Para que 3000 mA justos no pasen de 3000 por redondeo.
 ROUNDING_MA = 1e-3
+#: Lo que se pierde por debajo de esto no se nota, y al escribirlo sale 0,00 V.
+_NOTHING_VOLTS = 0.005
 
 
 class Load(Model):
@@ -359,6 +361,8 @@ class _Checker:
                 working = (back.working - level.working) / 1000
                 peak = (back.peak - level.peak) / 1000
                 needed = least.value - ROUNDING_VOLTS
+                if peak < _NOTHING_VOLTS:
+                    continue
                 about = (pin.unit, fed.source.unit)
                 if nominal >= needed and nominal - working < needed:
                     yield _issue(
