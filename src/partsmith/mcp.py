@@ -32,6 +32,7 @@ from partsmith.models import (
     Vec3,
 )
 from partsmith.project.brief import Brief, entry
+from partsmith.project.building import Manual
 from partsmith.project.drawing import to_png
 from partsmith.project.guide import planning_guide
 from partsmith.project.models import Project
@@ -357,6 +358,21 @@ def create_server(workshop: Workshop | None = None) -> MCPServer:
         wire with its number, and a list with where it goes, its colour, gauge and length."""
         return Image(
             data=await run(lambda: to_png(planner.schematic(project_id, version))), format="png"
+        )
+
+    @server.tool(name="partsmith_project_manual", annotations=_READ)
+    async def project_manual(project_id: str, version: int | None = None) -> Manual:
+        """The assembly steps in order: what goes in at each one, its screws and its numbered wires,
+        and what to measure with a multimeter before giving it power, worked out from the
+        wiring. For the drawing of a step, partsmith_project_step."""
+        return await run(lambda: planner.manual(project_id, version))
+
+    @server.tool(name="partsmith_project_step", annotations=_READ)
+    async def project_step(project_id: str, step_id: str, version: int | None = None) -> Image:
+        """The drawing of one assembly step, for you to look at and to show: what was already there,
+        faded, what goes in now, and the wires to connect with their numbers."""
+        return Image(
+            data=await run(lambda: planner.step(project_id, step_id, version)), format="png"
         )
 
     @server.tool(name="partsmith_project_shopping", annotations=_READ)
