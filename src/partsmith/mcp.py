@@ -36,7 +36,7 @@ from partsmith.project.building import Manual
 from partsmith.project.drawing import to_png
 from partsmith.project.guide import planning_guide
 from partsmith.project.models import Project
-from partsmith.project.planner import Changes, Planned, Planner, Review
+from partsmith.project.planner import Board, Changes, Planned, Planner, Review
 from partsmith.project.shopping import ShoppingList
 from partsmith.project.trial import Try
 from partsmith.templates import TEMPLATES
@@ -359,6 +359,13 @@ def create_server(workshop: Workshop | None = None) -> MCPServer:
         return Image(
             data=await run(lambda: to_png(planner.schematic(project_id, version))), format="png"
         )
+
+    @server.tool(name="partsmith_project_firmware", annotations=_READ)
+    async def project_firmware(project_id: str, version: int | None = None) -> Board:
+        """The files for the board: the program, and the pins and travels partsmith takes from the
+        project, which it has to include. With them, what the program did when it ran on a simulated
+        board: how far it takes each joint and what is wrong."""
+        return await run(lambda: planner.firmware(project_id, version))
 
     @server.tool(name="partsmith_project_manual", annotations=_READ)
     async def project_manual(project_id: str, version: int | None = None) -> Manual:

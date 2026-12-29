@@ -23,8 +23,9 @@ from partsmith.models import Model, ParamSpec, ParamValue, Part, Printer, Requir
 from partsmith.project.building import Manual
 from partsmith.project.coherence import coherent
 from partsmith.project.drawing import paint, to_svg
+from partsmith.project.firmware import firmware_files
 from partsmith.project.models import End
-from partsmith.project.planner import Changes, Planner, Review
+from partsmith.project.planner import Board, Changes, Planner, Review
 from partsmith.project.scene import Scene, drawable
 from partsmith.project.schematic import wired
 from partsmith.project.shopping import ShoppingList, countable
@@ -114,6 +115,8 @@ class ProjectOut(ProjectLine):
     listed: bool
     #: Que hay pasos de montaje que enseñar.
     stepped: bool
+    #: Los ficheros para la placa, si tiene programa.
+    programmed: tuple[str, ...]
     #: Lo que cambió esta versión respecto a la anterior.
     changes: Changes | None
     versions: tuple[VersionLine, ...]
@@ -304,6 +307,22 @@ def create_app(
     def project_step(identifier: str, step: str, version: Version = None) -> Response:
         return Response(planner.step(identifier, step, version), media_type="image/png")
 
+    @app.get("/api/projects/{identifier}/firmware")
+    def project_firmware(identifier: str, version: Version = None) -> Board:
+        return planner.firmware(identifier, version)
+
+    @app.get("/api/projects/{identifier}/firmware/{name}")
+    def project_program(identifier: str, name: str, version: Version = None) -> Response:
+        files = firmware_files(planner.store.get(identifier, version).project)
+        text = next((one.text for one in files if one.name == name), None)
+        if text is None:
+            raise NotFoundError(f"the firmware has no file called {name!r}")
+        return Response(
+            text,
+            media_type="text/plain; charset=utf-8",
+            headers={"Content-Disposition": f'attachment; filename="{name}"'},
+        )
+
     @app.get("/api/projects/{identifier}/shopping")
     def project_shopping(identifier: str, version: Version = None) -> ShoppingList:
         return planner.shopping(identifier, version)
@@ -359,6 +378,9 @@ def _whole(planner: Planner, saved: SavedProject) -> ProjectOut:
         wired=wired(saved.project),
         listed=countable(saved.project),
         stepped=bool(saved.project.steps) and coherent(saved.project),
+        programmed=tuple(one.name for one in firmware_files(saved.project))
+        if saved.project.firmware is not None and coherent(saved.project)
+        else (),
         changes=planner.changes(saved),
         versions=planner.store.history(saved.id),
     )
