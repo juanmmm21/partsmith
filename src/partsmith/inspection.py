@@ -14,6 +14,7 @@ from typing import Any
 
 import numpy as np
 
+from partsmith.cables import check_cables
 from partsmith.catalog import COMPONENTS, Component
 from partsmith.mesh import Floats, Mesh, bounds
 from partsmith.models import (
@@ -67,7 +68,7 @@ def inspect(
         known = {unit.component: unit.as_component() for unit in mounting.units} | known
     findings += check_fits(shape, holes, expect.fits, requirements.must_fit, z_offset, known)
     if mounting is not None:
-        findings += check_mounting(shape, holes, mounting, z_offset)
+        findings += check_mounting(shape, mesh, holes, mounting, z_offset)
     findings += check_bed(size, printer)
     min_wall, wall_findings = check_walls(mesh, printer)
     findings += wall_findings
@@ -333,7 +334,11 @@ def _too_tight(shape: Any, solid: Any, what: str, at: Iterable[float]) -> Findin
 
 
 def check_mounting(
-    shape: Any, holes: Sequence[MeasuredHole], mounting: Mounting, z_offset: float
+    shape: Any,
+    mesh: Mesh,
+    holes: Sequence[MeasuredHole],
+    mounting: Mounting,
+    z_offset: float,
 ) -> list[Finding]:
     """Lo que lleva el cuerpo, donde lo pone el proyecto. Lo que declare el script no cuenta."""
     import cadquery as cq
@@ -404,6 +409,7 @@ def check_mounting(
             )
     placed = {unit.unit: solid for unit, solid in zip(mounting.units, solids, strict=True)}
     findings += check_screws(shape, holes, mounting.screws, placed, to_part)
+    findings += check_cables(mesh, mounting, z_offset)
     for known in {known.name: known for known in components}.values():
         if known.approximate:
             findings.append(_measure_first(known))
