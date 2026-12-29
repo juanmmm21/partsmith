@@ -32,9 +32,13 @@ with or without motors.
    `typical` for anything else. Never invent a figure.
 4. **Mount it.** Each body is what moves together. Before a part exists, reserve its room with boxes
    and cylinders in `space`. Fix every error, then look at the preview.
-5. **Make the parts** one by one with partsmith_make. Then put the part identifier in `part` and
-   empty `space` (`"space": []`). Parts are kept lying on the print bed with their lowest point at
-   z = 0: `part_at` and `part_rotate` bring them to their place in the body.
+5. **Make the parts** one body at a time. First decide how it will be printed: `part_rotate` is the
+   turn that takes the printed part to its place in the body. Then read partsmith_project_brief,
+   which has the room, the components, the shafts and the cables in the frame your script draws in.
+   In the script, `mounted("unit-id")` and `room()` from partsmith.kit are already in that frame.
+   Call partsmith_make with `project_id` and `body_id`: the part is measured against what the body
+   holds, where the project puts it, whatever the script says. Send its `put_in_project` as the
+   `put` of partsmith_project_change. If you move a component later, make the part again.
 6. **Wire it.** List in the datasheets every pin you use, with its voltages, and then one wire per
    conductor, including the supply and every ground. Nothing is checked until there is one wire.
    Give `max_ma` for the supply and each connector, and `peak_ma` for whatever takes current: the

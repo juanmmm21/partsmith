@@ -18,7 +18,7 @@ from mcp.types import ToolAnnotations
 from pydantic import Field
 
 from partsmith import __version__
-from partsmith.errors import PartsmithError
+from partsmith.errors import PartsmithError, ProjectError
 from partsmith.guide import writing_guide
 from partsmith.models import (
     HoleSpec,
@@ -30,6 +30,7 @@ from partsmith.models import (
     Requirements,
     Vec3,
 )
+from partsmith.project.brief import Brief, entry
 from partsmith.project.drawing import to_png
 from partsmith.project.guide import planning_guide
 from partsmith.project.models import Project
@@ -81,6 +82,8 @@ class PartOut(Model):
     controls: dict[str, ParamSpec]
     report: Report
     files: Files
+    #: En una pieza de un proyecto y sin errores: el `put` que la coloca en su cuerpo.
+    put_in_project: dict[str, Any] | None = None
 
 
 class PartBrief(Model):
@@ -140,6 +143,7 @@ def create_server(workshop: Workshop | None = None) -> MCPServer:
             files=Files(
                 preview_png=path("png"), stl=path("stl"), step=path("step"), script=path("py")
             ),
+            put_in_project=entry(part),
         )
 
     def outcome(planned: Planned, *, whole: bool = False) -> ProjectOut:
@@ -182,21 +186,33 @@ def create_server(workshop: Workshop | None = None) -> MCPServer:
         max_size: Vec3 | None = None,
         holes: list[HoleSpec] | None = None,
         must_fit: list[str] | None = None,
+        project_id: str | None = None,
+        body_id: str | None = None,
     ) -> PartOut:
         """Build and measure a part from a script written as partsmith_guide says. `request` is what
         the person asked, in their words. `size`, `max_size` (x, y, z in mm), `holes` and `must_fit`
-        (catalogue names) are what the person fixed, never your own choices."""
-        requirements = Requirements(
-            size=size,
-            max_size=max_size,
-            holes=tuple(holes or ()),
-            must_fit=tuple(must_fit or ()),
-        )
-        return await run(
-            lambda: present(
+        (catalogue names) are what the person fixed, never your own choices. For the part of a body
+        of a project give both `project_id` and `body_id`: it is measured against what that body
+        holds, where the project puts it. Then send `put_in_project` to partsmith_project_change."""
+
+        def work() -> PartOut:
+            if (project_id is None) != (body_id is None):
+                raise ProjectError("project_id and body_id go together")
+            mounting = None
+            if project_id is not None and body_id is not None:
+                mounting = planner.mounting(project_id, body_id)
+            requirements = Requirements(
+                size=size,
+                max_size=max_size,
+                holes=tuple(holes or ()),
+                must_fit=tuple(must_fit or ()),
+                mounting=mounting,
+            )
+            return present(
                 shop.make(script, title=title, request=request, requirements=requirements)
             )
-        )
+
+        return await run(work)
 
     @server.tool(name="partsmith_adjust", annotations=_MAKE)
     async def adjust(part_id: str, params: dict[str, ParamValue]) -> PartOut:
@@ -280,6 +296,13 @@ def create_server(workshop: Workshop | None = None) -> MCPServer:
     async def project(project_id: str, version: int | None = None) -> ProjectOut:
         """The whole document of a project and its checks, in its latest version or in another."""
         return await run(lambda: outcome(planner.open(project_id, version), whole=True))
+
+    @server.tool(name="partsmith_project_brief", annotations=_READ)
+    async def project_brief(project_id: str, body_id: str, version: int | None = None) -> Brief:
+        """What the project has already decided about the part of one body, in the frame its script
+        draws in: room, components with their screw holes and shafts, joints and cables. Read it
+        before writing the part, then call partsmith_make with the same project_id and body_id."""
+        return await run(lambda: planner.brief(project_id, body_id, version))
 
     @server.tool(name="partsmith_project_restore", annotations=_ADD)
     async def project_restore(project_id: str, version: int) -> ProjectOut:

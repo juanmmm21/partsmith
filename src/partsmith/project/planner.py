@@ -12,8 +12,9 @@ from typing import Any
 from pydantic import ValidationError
 
 from partsmith.errors import NotFoundError, ProjectError
-from partsmith.models import Model, Severity
+from partsmith.models import Model, Mounting, Severity
 from partsmith.project.assembly import assemble, posed, stored_meshes
+from partsmith.project.brief import Brief, brief, check_parts, mounting_of
 from partsmith.project.coherence import check_coherence
 from partsmith.project.lengths import check_lengths
 from partsmith.project.models import Issue, Project, Stage
@@ -110,7 +111,7 @@ class Planner:
         coherent = not _wrong(issues)
         if coherent and project.bodies:
             assembly = assemble(project, stored_meshes(self._parts))
-            issues += assembly.issues
+            issues += assembly.issues + tuple(check_parts(project, self._parts.find))
             reach = assembly.reach_mm
             done.append(Stage.ASSEMBLY)
         if coherent and project.wires:
@@ -154,6 +155,14 @@ class Planner:
     def schematic(self, identifier: str, version: int | None = None) -> Schematic:
         """Qué se une con qué, colocado y listo para pintarlo."""
         return schematic(self.store.get(identifier, version).project)
+
+    def brief(self, identifier: str, body: str, version: int | None = None) -> Brief:
+        """Lo que hay que saber para escribir la pieza de un cuerpo."""
+        return brief(self.store.get(identifier, version).project, body)
+
+    def mounting(self, identifier: str, body: str) -> Mounting:
+        """Contra qué se mide la pieza de un cuerpo, según la última versión del proyecto."""
+        return mounting_of(self.store.get(identifier).project, body)
 
     def changes(self, saved: SavedProject) -> Changes | None:
         """Lo que cambió esa versión. `None` en la primera, o si la anterior no se puede leer."""

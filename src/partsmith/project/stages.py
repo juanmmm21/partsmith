@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from partsmith.project.models import Project, Stage
 
 #: Se sube cuando cambia lo que calcula alguna etapa: lo guardado antes deja de valer.
-RULES_VERSION = 7
+RULES_VERSION = 8
 
 
 @dataclass(frozen=True, slots=True)
