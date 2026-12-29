@@ -51,15 +51,31 @@ class PinRole(StrEnum):
     INPUT = "input"
     OUTPUT = "output"
     BIDIRECTIONAL = "bidirectional"
+    #: Ni alimenta ni manda: resistencias, pulsadores, bornes de un motor suelto.
+    PASSIVE = "passive"
 
 
 class PinSheet(Model):
+    """Una patilla. Las tensiones son las que da, si es `power-out` u `output`; si no, las que pide.
+
+    En una entrada, `low_volts` es desde cuánto lee un uno y `high_volts`, lo más que aguanta.
+    """
+
     name: Line
     role: PinRole
     low_volts: Fact | None = None
     high_volts: Fact | None = None
+    #: Lo que da una patilla `bidirectional` cuando es ella la que manda.
+    drives_volts: Fact | None = None
     max_ma: Fact | None = None
+    #: En una entrada, que necesita PWM; en las demás, que lo puede dar. Con `analog`, al revés:
+    #: una salida lo es, y una entrada lo puede leer.
     pwm: bool = False
+    analog: bool = False
+    #: Está hecha para compartir cable con otras: I2C, SPI, serie de un hilo.
+    bus: bool = False
+    #: Otra patilla del mismo componente a la que va unida por dentro, sin nada en medio.
+    through: Line | None = None
     #: Por qué no es un pin cualquiera: decide el arranque, lo usa la memoria, es solo de entrada…
     caution: str = Field(default="", max_length=200)
 

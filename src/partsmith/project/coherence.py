@@ -27,6 +27,7 @@ def check_coherence(project: Project) -> list[Issue]:
         *_names(project),
         *_questions(project),
         *_components(project),
+        *_pins(project),
         *_units(project),
         *_unverified(project),
         *_tree(project),
@@ -98,6 +99,24 @@ def _components(project: Project) -> Iterator[Issue]:
                 "use those, or another name if yours is a different one",
                 own.id,
             )
+
+
+def _pins(project: Project) -> Iterator[Issue]:
+    for sheet in project.datasheets:
+        names = [pin.name for pin in sheet.pins]
+        for name in _repeated(names):
+            yield _error(
+                f"{sheet.component} has more than one pin called {name!r}: "
+                "give each one its name, or list it once if they are the same",
+                sheet.component,
+            )
+        for pin in sheet.pins:
+            if pin.through is not None and (pin.through == pin.name or pin.through not in names):
+                yield _error(
+                    f"{pin.name} of {sheet.component} goes through to {pin.through!r}, "
+                    "which is not another of its pins",
+                    sheet.component,
+                )
 
 
 def _unverified(project: Project) -> Iterator[Issue]:

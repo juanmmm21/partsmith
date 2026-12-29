@@ -224,6 +224,20 @@ def test_unusable_measurements_do_not_get_in(change: dict[str, Any], message: st
         OwnComponent.model_validate(flux() | change)
 
 
+def test_pins_have_one_name_and_go_through_to_another() -> None:
+    document = arm()
+    pins = document["datasheets"][0]["pins"]
+    pins += [{"name": "gnd", "role": "ground"}, {"name": "out", "role": "power-out"}]
+    pins[-1]["through"] = "vcc"
+    (repeated,) = problems(document)
+    assert "sg90 has more than one pin called 'gnd'" in repeated
+    del pins[-2]
+    for target in ("out", "ghost"):
+        pins[-1]["through"] = target
+        (wrong,) = problems(document)
+        assert f"out of sg90 goes through to {target!r}" in wrong
+
+
 def test_a_motor_cannot_be_rated_above_its_stall_torque() -> None:
     document = arm()
     document["datasheets"][0]["actuator"]["rated_torque"] = fact(0.2)
