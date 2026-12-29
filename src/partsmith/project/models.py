@@ -423,3 +423,5 @@ class Issue(Model):
     severity: Severity
     message: str
     about: tuple[str, ...] = ()
+    #: La postura en la que pasa, si depende de cómo estén las articulaciones.
+    angles: dict[str, float] = Field(default_factory=dict)

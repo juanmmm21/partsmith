@@ -101,12 +101,20 @@ def posed(project: Project, meshes: Meshes, angles: Mapping[str, float]) -> Mesh
     return mesh
 
 
-def _issue(severity: Severity, message: str, *about: str) -> Issue:
-    return Issue(stage=Stage.ASSEMBLY, severity=severity, message=message, about=about)
+def _issue(
+    severity: Severity, message: str, *about: str, angles: Mapping[str, float] | None = None
+) -> Issue:
+    return Issue(
+        stage=Stage.ASSEMBLY,
+        severity=severity,
+        message=message,
+        about=about,
+        angles=dict(angles or {}),
+    )
 
 
-def _error(message: str, *about: str) -> Issue:
-    return _issue(Severity.ERROR, message, *about)
+def _error(message: str, *about: str, angles: Mapping[str, float] | None = None) -> Issue:
+    return _issue(Severity.ERROR, message, *about, angles=angles)
 
 
 def _pose_text(angles: Mapping[str, float]) -> str:
@@ -285,6 +293,7 @@ class _Assembler:
                     "before anything moves",
                     first,
                     second,
+                    angles=start,
                 )
             )
         elif len(pair.moving) == 1:
@@ -302,6 +311,7 @@ class _Assembler:
                         joint.id,
                         first,
                         second,
+                        angles=beyond,
                     )
                 )
         elif pair.moving:
@@ -315,6 +325,7 @@ class _Assembler:
                         f"example with {_pose_text(found.angles)}: the firmware has to avoid it",
                         first,
                         second,
+                        angles=found.angles,
                     )
                 )
             elif found.gap == math.inf:
@@ -335,6 +346,7 @@ class _Assembler:
                         f"{found.gap:.1f} mm with {_pose_text(found.angles)}",
                         first,
                         second,
+                        angles=found.angles,
                     )
                 )
 
@@ -363,6 +375,7 @@ class _Assembler:
                 _error(
                     f"the arm cannot stretch out without hitting itself{stretched}",
                     tip.body,
+                    angles=angles,
                 )
             )
         for goal in self._project.goals:
