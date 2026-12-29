@@ -9,7 +9,7 @@ from collections.abc import Awaitable, Callable, Iterator
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
-from fastapi import FastAPI, Header, Request, Response
+from fastapi import FastAPI, Header, Query, Request, Response
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import Field
@@ -20,6 +20,9 @@ from partsmith.catalog import COMPONENTS
 from partsmith.designer import design, system_prompt
 from partsmith.errors import NotFoundError, PartsmithError, ProviderError, SandboxError
 from partsmith.models import Model, ParamSpec, ParamValue, Part, Printer, Requirements
+from partsmith.project.planner import Changes, Planner, Review
+from partsmith.project.scene import Scene, drawable
+from partsmith.project.store import SavedProject, VersionLine
 from partsmith.providers import PROVIDERS, Conversation, local_models, open_conversation
 from partsmith.templates import TEMPLATES
 from partsmith.workshop import Workshop
@@ -32,6 +35,7 @@ _CSP = (
     "frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
 )
 
+Version = Annotated[int | None, Query(ge=1, le=999_999)]
 OpenConversation = Callable[..., Conversation]
 
 
@@ -85,6 +89,28 @@ class DesignIn(Model):
     previous: str | None = Field(default=None, max_length=12)
 
 
+class ProjectLine(Model):
+    """Un proyecto en la lista. `drawable` es que ya hay algo que enseñar."""
+
+    id: str
+    version: int
+    title: str
+    request: str
+    updated: str
+    drawable: bool
+
+
+class ProjectOut(ProjectLine):
+    note: str
+    #: Lo que cambió esta versión respecto a la anterior.
+    changes: Changes | None
+    versions: tuple[VersionLine, ...]
+
+
+class RestoreIn(Model):
+    version: int = Field(ge=1, le=999_999)
+
+
 def create_app(
     workshop: Workshop | None = None,
     *,
@@ -93,6 +119,7 @@ def create_app(
 ) -> FastAPI:
     """`hosts` son los nombres por los que se puede entrar: corta el DNS rebinding desde una web."""
     shop = workshop or Workshop()
+    planner = Planner(shop.store)
     app = FastAPI(title="partsmith", version=__version__, docs_url=None, redoc_url=None)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=list(hosts))
 
@@ -181,6 +208,35 @@ def create_app(
             headers={"Cache-Control": "private, max-age=31536000, immutable"},
         )
 
+    @app.get("/api/projects")
+    def projects() -> list[ProjectLine]:
+        return [ProjectLine(**_line(saved)) for saved in planner.store.list()]
+
+    @app.get("/api/projects/{identifier}")
+    def project(identifier: str, version: Version = None) -> ProjectOut:
+        return _whole(planner, planner.store.get(identifier, version))
+
+    # Aparte del proyecto: mirar todas las posturas puede tardar segundos y lo demás ya se ve.
+    @app.get("/api/projects/{identifier}/review")
+    def project_review(identifier: str, version: Version = None) -> Review:
+        return planner.review(planner.store.get(identifier, version).project)
+
+    @app.get("/api/projects/{identifier}/scene")
+    def project_scene(identifier: str, version: Version = None) -> Scene:
+        return planner.scene(identifier, version)
+
+    @app.get("/api/projects/{identifier}/png")
+    def project_png(identifier: str, version: Version = None) -> Response:
+        return Response(planner.preview(identifier, version=version), media_type="image/png")
+
+    @app.post("/api/projects/{identifier}/restore")
+    def project_restore(identifier: str, body: RestoreIn) -> ProjectOut:
+        return _whole(planner, planner.back_to(identifier, body.version))
+
+    @app.delete("/api/projects/{identifier}", status_code=204)
+    def project_remove(identifier: str) -> None:
+        planner.store.delete(identifier)
+
     @app.post("/api/design")
     def start_design(
         body: DesignIn, x_provider_key: Annotated[str, Header(max_length=400)] = ""
@@ -204,6 +260,26 @@ def create_app(
     if STATIC.is_dir():
         app.mount("/", StaticFiles(directory=STATIC, html=True), name="web")
     return app
+
+
+def _line(saved: SavedProject) -> dict[str, Any]:
+    return {
+        "id": saved.id,
+        "version": saved.version,
+        "title": saved.project.title,
+        "request": saved.project.request,
+        "updated": saved.created,
+        "drawable": drawable(saved.project),
+    }
+
+
+def _whole(planner: Planner, saved: SavedProject) -> ProjectOut:
+    return ProjectOut(
+        **_line(saved),
+        note=saved.note,
+        changes=planner.changes(saved),
+        versions=planner.store.history(saved.id),
+    )
 
 
 def _lines(steps: Iterator[Any]) -> Iterator[str]:
