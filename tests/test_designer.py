@@ -117,6 +117,8 @@ def test_the_guide_covers_the_whole_catalogue() -> None:
     for name in [*COMPONENTS, *SCREWS]:
         assert name in guide
     assert "{" + "name}" not in guide
+    # Sin su forma, una IA de verdad hacía fallar un script a propósito para averiguarla.
+    assert "Made of 45 × 20 × 3 at (0, 0, 0); ⌀16.2 × 12 at (-13, 0, 3); ⌀16.2" in guide
     script = guide.split("```python\n")[1].split("```")[0]
     assert read_specs(script)
 

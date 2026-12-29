@@ -5,7 +5,7 @@ Sale del catálogo y de las plantillas de verdad, así que no se puede quedar vi
 
 from __future__ import annotations
 
-from partsmith.catalog import COMPONENTS, SCREW_SOURCE, SCREWS, Component
+from partsmith.catalog import COMPONENTS, SCREW_SOURCE, SCREWS, Box, Component, Cylinder
 from partsmith.models import Printer
 from partsmith.templates import template
 
@@ -69,7 +69,8 @@ Sizes: {screws}. Source: {screw_source}.
 
 `component("sg90")` has `.size`, `.holes` (each with `.x`, `.y`, `.diameter`), `.mount_z` (height of
 the face that is screwed) and `.solid(clearance)`, its volume grown on every side, ready to cut.
-Every component is centred in XY with its lowest point at z = 0.
+Every component is centred in XY with its lowest point at z = 0. Below, "made of" lists its volumes:
+boxes and upright cylinders, by the centre of their base.
 
 Only in a part made for a body of a project (`from partsmith.kit import drill, mounted, room`):
 `mounted("unit-id").solid(clearance)` is the volume of a component where the project puts it, and
@@ -95,6 +96,7 @@ def _describe(component: Component) -> str:
     lines = [
         f"- `{component.name}`: {component.title}, {x:g} × {y:g} × {z:g} mm; {component.frame}."
     ]
+    lines.append(f"  Made of {'; '.join(map(_shape, component.solids))}.")
     if component.holes:
         holes = ", ".join(f"({hole.x:g}, {hole.y:g})" for hole in component.holes)
         lines.append(
@@ -106,6 +108,13 @@ def _describe(component: Component) -> str:
     if component.approximate:
         lines.append(f"  Approximate: {component.approximate}.")
     return "\n".join(lines)
+
+
+def _shape(solid: Box | Cylinder) -> str:
+    at = f"at ({solid.x:g}, {solid.y:g}, {solid.z:g})"
+    if isinstance(solid, Cylinder):
+        return f"⌀{solid.diameter:g} × {solid.height:g} {at}"
+    return f"{solid.dx:g} × {solid.dy:g} × {solid.dz:g} {at}"
 
 
 def catalogue() -> str:
