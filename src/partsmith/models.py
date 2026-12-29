@@ -7,7 +7,7 @@ from typing import Annotated, Any, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from partsmith.catalog import Box, Component, Cylinder, Kind, MountHole, Shaft
+from partsmith.catalog import Box, Component, Cylinder, Kind, MountHole, ScrewName, Shaft
 
 Vec3 = tuple[float, float, float]
 # Límite de cordura para cualquier cota: por encima, el núcleo de CAD solo pierde tiempo.
@@ -52,6 +52,35 @@ class HoleShape(Model):
     x: Millimetres
     y: Millimetres
     diameter: float = Field(gt=0, le=100)
+    #: La cara por la que entra el tornillo. Sin ella, la de `mount_z`.
+    z: Millimetres | None = None
+    side: Literal["+z", "-z"] = "+z"
+    #: La rosca que hay en el componente. Sin ella, el tornillo lo atraviesa.
+    thread: ScrewName | None = None
+    #: Hondura de la rosca o grosor de lo que se atraviesa.
+    depth: Length | None = None
+
+    @model_validator(mode="after")
+    def _thread_has_depth(self) -> Self:
+        if self.thread is not None and self.depth is None:
+            raise ValueError("a threaded hole needs its depth: a longer screw would hit the bottom")
+        return self
+
+    def as_hole(self) -> MountHole:
+        return MountHole(self.x, self.y, self.diameter, self.z, self.side, self.thread, self.depth)
+
+
+def hole_shape(hole: MountHole) -> HoleShape:
+    """El mismo agujero, en forma de dato."""
+    return HoleShape(
+        x=hole.x,
+        y=hole.y,
+        diameter=hole.diameter,
+        z=hole.z,
+        side=hole.side,
+        thread=hole.thread,
+        depth=hole.depth,
+    )
 
 
 Shape = Annotated[BoxShape | CylinderShape, Field(discriminator="kind")]
@@ -105,12 +134,45 @@ class Mounted(Model):
             kind=self.kind,
             frame=self.frame,
             solids=tuple(solid.as_solid() for solid in self.solids),
-            holes=tuple(MountHole(hole.x, hole.y, hole.diameter) for hole in self.holes),
+            holes=tuple(hole.as_hole() for hole in self.holes),
             source=self.source,
             approximate=self.approximate,
             mount_z=self.mount_z,
             shaft=Shaft(self.shaft.at, self.shaft.axis) if self.shaft is not None else None,
         )
+
+
+class Seat(Model):
+    """Un agujero de lo que se sujeta, en el sistema del cuerpo.
+
+    `at` es el centro de su cara y `axis` mira hacia fuera. En uno liso, la otra cara está
+    `depth` mm más adentro; en uno con rosca, `depth` es lo que admite.
+    """
+
+    at: Point
+    axis: tuple[Number, Number, Number]
+    diameter: float = Field(gt=0, le=100)
+    depth: float = Field(ge=0, le=2000)
+    thread: ScrewName | None = None
+
+
+#: En qué agarra un tornillo: el plástico de la pieza, una tuerca, un inserto o el componente.
+Into = Literal["plastic", "nut", "insert", "component"]
+
+
+class Screwing(Model):
+    """Unos tornillos iguales y los agujeros de aquello que sujetan a la pieza."""
+
+    #: La unidad, o la articulación si van al plato de su motor.
+    holds: str = Field(max_length=60)
+    screw: ScrewName
+    length: float = Field(gt=0, le=100)
+    count: int = Field(ge=1, le=100)
+    into: Into
+    #: Vacío si no se sabe dónde están: no se puede comprobar, y se dice.
+    seats: tuple[Seat, ...] = Field(default=(), max_length=80)
+    #: Si van a un plato, la recta alrededor de la que se puede poner en cualquier ángulo.
+    shaft: ShaftLine | None = None
 
 
 class Mounting(Model):
@@ -126,6 +188,7 @@ class Mounting(Model):
     #: El sitio reservado, en el sistema del cuerpo. Vacío si ya no lo hay.
     room: tuple[Shape, ...] = Field(default=(), max_length=40)
     units: tuple[Mounted, ...] = Field(default=(), max_length=40)
+    screws: tuple[Screwing, ...] = Field(default=(), max_length=40)
 
     def to_script(self) -> Any:
         """Del sistema del cuerpo al del script: el mismo origen, girado como se imprime."""
@@ -236,7 +299,9 @@ class Severity(StrEnum):
 class Finding(Model):
     """Una línea del informe. `at` es el punto de la pieza donde mirar, si lo hay."""
 
-    check: Literal["solid", "size", "holes", "fit", "bed", "walls", "overhangs", "contact"]
+    check: Literal[
+        "solid", "size", "holes", "fit", "screws", "bed", "walls", "overhangs", "contact"
+    ]
     severity: Severity
     message: str
     at: Vec3 | None = None

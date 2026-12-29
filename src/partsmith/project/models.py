@@ -14,9 +14,10 @@ from typing import Annotated, Literal, Self
 
 from pydantic import Field, HttpUrl, model_validator
 
-from partsmith.catalog import Component, Kind, MountHole, Shaft
+from partsmith.catalog import Component, Kind, ScrewName, Shaft
 from partsmith.models import (
     HoleShape,
+    Into,
     Millimetres,
     Model,
     Number,
@@ -166,6 +167,8 @@ class OwnComponent(Model):
     holes: tuple[HoleShape, ...] = Field(default=(), max_length=40)
     mount_z: Millimetres = 0.0
     shaft: ShaftLine | None = None
+    #: Los agujeros del plato, que giran con el eje, dibujados en cualquiera de sus ángulos.
+    horn: tuple[HoleShape, ...] = Field(default=(), max_length=40)
     trust: Trust
     source: Line
     #: Lo que la fuente no acota.
@@ -178,6 +181,11 @@ class OwnComponent(Model):
         (west, south, bottom), (east, north, _) = self.as_component().bounds
         if abs(bottom) > 0.01:
             raise ValueError(f"the lowest point has to be at z = 0 and is at {bottom:g}")
+        if self.horn:
+            if self.shaft is None or any(self.shaft.axis[:2]):
+                raise ValueError("the holes of a horn need a shaft along Z")
+            if any(hole.z is None or hole.depth is None for hole in self.horn):
+                raise ValueError("each hole of a horn needs its z and its depth")
         if not (west <= 0 <= east and south <= 0 <= north):
             raise ValueError("the origin has to be inside the outline seen from above")
         return self
@@ -190,11 +198,12 @@ class OwnComponent(Model):
             kind=self.kind,
             frame=self.frame,
             solids=tuple(solid.as_solid() for solid in self.solids),
-            holes=tuple(MountHole(hole.x, hole.y, hole.diameter) for hole in self.holes),
+            holes=tuple(hole.as_hole() for hole in self.holes),
             source=self.source,
             approximate=self.approximate,
             mount_z=self.mount_z,
             shaft=Shaft(self.shaft.at, self.shaft.axis) if self.shaft is not None else None,
+            horn=tuple(hole.as_hole() for hole in self.horn),
         )
 
 
@@ -255,10 +264,24 @@ class Placement(Model):
 
 
 class Fastener(Model):
-    screw: Literal["M2", "M2.5", "M3", "M4", "M5"]
+    """Tornillos iguales de un cuerpo y qué unen a su pieza: una unidad suya o un plato.
+
+    Los del plato van en el cuerpo que se atornilla a él, no en el que lleva el motor.
+    """
+
+    screw: ScrewName
     length: float = Field(gt=0, le=100)
     count: int = Field(ge=1, le=100)
-    into: Literal["plastic", "nut", "insert"]
+    into: Into
+    unit: Id | None = None
+    #: La articulación cuyo motor lleva el plato.
+    joint: Id | None = None
+
+    @model_validator(mode="after")
+    def _one_thing(self) -> Self:
+        if self.unit is not None and self.joint is not None:
+            raise ValueError("a fastener holds a unit or goes to the horn of a joint, not both")
+        return self
 
 
 class Body(Model):

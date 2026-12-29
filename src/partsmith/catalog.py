@@ -16,6 +16,7 @@ if TYPE_CHECKING:
 
 
 Kind = Literal["board", "servo", "camera", "sensor", "supply", "other"]
+ScrewName = Literal["M2", "M2.5", "M3", "M4", "M5"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -43,9 +44,19 @@ class Cylinder:
 
 @dataclass(frozen=True, slots=True)
 class MountHole:
+    """Un agujero para un tornillo, paralelo a Z. Sin más datos, uno liso que lo atraviesa."""
+
     x: float
     y: float
     diameter: float
+    #: La cara por la que se entra. Sin ella, la de `mount_z`.
+    z: float | None = None
+    #: Hacia dónde mira esa cara.
+    side: Literal["+z", "-z"] = "+z"
+    #: La rosca que coge el tornillo en el propio componente.
+    thread: ScrewName | None = None
+    #: Lo que se puede entrar; en uno liso, el grosor. Sin él se saca de los volúmenes.
+    depth: float | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -72,6 +83,8 @@ class Component:
     mount_z: float = 0.0
     #: Solo en lo que hace girar algo.
     shaft: Shaft | None = None
+    #: Los agujeros del plato, que giran con el eje.
+    horn: tuple[MountHole, ...] = ()
 
     @property
     def size(self) -> tuple[float, float, float]:

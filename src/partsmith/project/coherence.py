@@ -45,6 +45,7 @@ def check_coherence(project: Project) -> list[Issue]:
         *_unverified(project),
         *_tree(project),
         *_actuators(project),
+        *_fasteners(project),
         *_tip(project),
         *_wires(project),
         *_firmware(project),
@@ -299,6 +300,31 @@ def _actuators(project: Project) -> Iterator[Issue]:
                 joint.id,
                 unit.id,
             )
+
+
+def _fasteners(project: Project) -> Iterator[Issue]:
+    joints = {joint.id: joint for joint in project.joints}
+    for body in project.bodies:
+        held = {place.unit for place in body.holds}
+        for fastener in body.fasteners:
+            what = f"the {fastener.screw} screws of {body.id}"
+            if fastener.unit is not None and fastener.unit not in held:
+                yield _error(
+                    f"{what} hold {fastener.unit!r}, which that body does not carry", body.id
+                )
+            if fastener.joint is None:
+                continue
+            joint = joints.get(fastener.joint)
+            if joint is None or body.id not in (joint.parent, joint.child):
+                yield _error(
+                    f"{what} go to {fastener.joint!r}, which is not a joint of that body", body.id
+                )
+            elif joint.actuator in held:
+                yield _error(
+                    f"{what} go to the horn of {joint.actuator}, which {body.id} carries: "
+                    "list them in the body that is screwed to the horn",
+                    body.id,
+                )
 
 
 def _tip(project: Project) -> Iterator[Issue]:
