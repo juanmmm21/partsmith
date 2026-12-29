@@ -169,6 +169,8 @@ Screws say what they hold: a component, or the horn of the motor that moves the 
 
 Cables need a way out. partsmith knows what each wire measures with its insulation, and which plug has to go through because it is already on the cable. In the finished part it searches for the widest path from the component to the outside, or to the other component, and measures it from end to end. A closed box, a hole that is too narrow for the wire, or one that lets the wire through but not its plug is an error. What it does not see is cables of different components sharing a hole, or how tightly they bend.
 
+How tightly a component fits depends on the printer. Before a long print, partsmith can make a small part with the seat of one component three times, leaving 0.2, 0.3 and 0.4 mm on each side, with the holes of its screws and slots for its plugs. Marks on the edge tell them apart. You try the real component, say which one fits, and from then on the project uses that figure for that component.
+
 Loads, firmware, shopping and assembly steps can be written down, but partsmith does not verify them, and says so in every answer.
 
 The **Projects** section of the web page shows the result: everything mounted, a slider for each joint, the checks and the versions. Bought components are drawn dark, and the room kept for a part that does not exist yet is see-through. Choosing a collision puts the project in the pose where it happens. **Wiring** changes to the diagram, where choosing a problem lights up the wires it is about, and which can be saved as an SVG to print. From there you can go back to an earlier version; for any other change, ask your assistant.
@@ -183,6 +185,7 @@ The **Projects** section of the web page shows the result: everything mounted, a
 | `partsmith_project_start`, `partsmith_project_change` | Start a project, or change it and check it again |
 | `partsmith_projects`, `partsmith_project` | Projects kept so far, and one of them in any version |
 | `partsmith_project_brief` | What the project has decided about the part of one body, before writing it |
+| `partsmith_project_fit_test` | A small part to try how a component fits before printing the real one |
 | `partsmith_project_restore` | Go back to an earlier version |
 | `partsmith_project_preview` | A drawing of everything mounted, with the joints where you want them |
 | `partsmith_project_wiring` | The wiring diagram, with the list of wires |
