@@ -116,11 +116,14 @@
       "actuator": "pan-servo"
     }
   ],
+  "plugs": [
+    { "id": "servo-plug", "title": "3-pin plug of the servo lead", "size": [7.82, 2.54, 14], "trust": "typical", "source": "Harwin M20-1060300 as distributors list it, same 2.54 mm pitch" }
+  ],
   "wires": [
     { "id": "supply-camera", "start": { "unit": "supply", "pin": "+5V" }, "end": { "unit": "camera", "pin": "5V" }, "length": 1200, "awg": 16, "colour": "red" },
     { "id": "supply-camera-gnd", "start": { "unit": "supply", "pin": "GND" }, "end": { "unit": "camera", "pin": "GND" }, "length": 1200, "awg": 16, "colour": "black" },
     { "id": "supply-servo", "start": { "unit": "supply", "pin": "+5V" }, "end": { "unit": "pan-servo", "pin": "vcc" }, "length": 1200, "awg": 16, "colour": "red" },
     { "id": "supply-servo-gnd", "start": { "unit": "supply", "pin": "GND" }, "end": { "unit": "pan-servo", "pin": "gnd" }, "length": 1200, "awg": 16, "colour": "brown" },
-    { "id": "pan-signal", "start": { "unit": "camera", "pin": "IO14" }, "end": { "unit": "pan-servo", "pin": "signal" }, "length": 150, "awg": 26, "colour": "orange" }
+    { "id": "pan-signal", "start": { "unit": "camera", "pin": "IO14", "plug": "servo-plug" }, "end": { "unit": "pan-servo", "pin": "signal", "attached": true }, "length": 150, "awg": 26, "colour": "orange" }
   ]
 }

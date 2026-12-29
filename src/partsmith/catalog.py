@@ -253,6 +253,17 @@ SCREW_SOURCE = (
 )
 
 
+#: Diámetro por fuera, con su aislante, de un cable de conexiones corriente, por calibre AWG.
+HOOK_UP_WIRE = {10: 4.0, 12: 3.2, 14: 2.7, 16: 2.4, 18: 2.0, 20: 1.8, 22: 1.6, 24: 1.4, 26: 1.3}
+HOOK_UP_SOURCE = "Remington UL1007/1569 hook-up wire datasheet"
+
+
+def insulated_mm(awg: int) -> float:
+    """Lo que mide por fuera un cable corriente. Un calibre que no está, como el más grueso
+    que le sigue."""
+    return HOOK_UP_WIRE[max(gauge for gauge in HOOK_UP_WIRE if gauge <= max(awg, 10))]
+
+
 def component(name: str) -> Component:
     """Un componente por su nombre."""
     try:

@@ -36,6 +36,7 @@ KEYS: Mapping[str, str] = {
     "units": "id",
     "bodies": "id",
     "joints": "id",
+    "plugs": "id",
     "wires": "id",
     "offers": "url",
     "steps": "id",

@@ -175,6 +175,41 @@ class Screwing(Model):
     shaft: ShaftLine | None = None
 
 
+#: Lo que mide un enchufe: ancho y grueso, vistos de frente, y largo, en la dirección del cable.
+PlugSize = tuple[Length, Length, Length]
+
+
+class Lead(Model):
+    """Cables que van juntos entre las mismas dos unidades, y por dónde salen de cada una.
+
+    Los puntos van en el sistema del cuerpo. Uno que falta (`None`) no se sabe: el cable puede
+    salir de cualquier sitio de la unidad.
+    """
+
+    wires: tuple[Annotated[str, Field(max_length=60)], ...] = Field(min_length=1, max_length=300)
+    unit: str = Field(max_length=60)
+    #: Adónde van. Si está en el mismo cuerpo, el cable no sale de él.
+    to: str = Field(max_length=60)
+    inside: bool = False
+    #: Los de `unit` y, si no salen del cuerpo, los de `to`; uno por cable.
+    starts: tuple[Point | None, ...] = Field(max_length=300)
+    stops: tuple[Point | None, ...] = Field(default=(), max_length=300)
+    #: Con su aislante. Si `assumed`, es lo corriente en su calibre; seguro, solo el cobre.
+    diameter: float = Field(gt=0, le=60)
+    copper: float = Field(gt=0, le=60)
+    assumed: bool = False
+    #: Los enchufes con los que se puede enhebrar. Basta con que pase uno.
+    plugs: tuple[PlugSize, ...] = Field(default=(), max_length=2)
+
+    @model_validator(mode="after")
+    def _a_place_for_each(self) -> Self:
+        if len(self.starts) != len(self.wires):
+            raise ValueError("each wire needs its start, known or not")
+        if len(self.stops) != (len(self.wires) if self.inside else 0):
+            raise ValueError("only wires that stay inside have a stop, and each needs its own")
+        return self
+
+
 class Mounting(Model):
     """Lo que un proyecto ya ha decidido de la pieza de un cuerpo, con sus propias cifras.
 
@@ -189,6 +224,7 @@ class Mounting(Model):
     room: tuple[Shape, ...] = Field(default=(), max_length=40)
     units: tuple[Mounted, ...] = Field(default=(), max_length=40)
     screws: tuple[Screwing, ...] = Field(default=(), max_length=40)
+    cables: tuple[Lead, ...] = Field(default=(), max_length=300)
 
     def to_script(self) -> Any:
         """Del sistema del cuerpo al del script: el mismo origen, girado como se imprime."""
@@ -300,7 +336,7 @@ class Finding(Model):
     """Una línea del informe. `at` es el punto de la pieza donde mirar, si lo hay."""
 
     check: Literal[
-        "solid", "size", "holes", "fit", "screws", "bed", "walls", "overhangs", "contact"
+        "solid", "size", "holes", "fit", "screws", "cables", "bed", "walls", "overhangs", "contact"
     ]
     severity: Severity
     message: str

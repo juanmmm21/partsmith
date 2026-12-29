@@ -79,6 +79,7 @@ def _names(project: Project) -> Iterator[Issue]:
     groups = {
         "body, unit or wire": placed,
         "joint": [joint.id for joint in project.joints],
+        "plug": [plug.id for plug in project.plugs],
         "goal": [goal.id for goal in project.goals],
         "question": [question.id for question in project.questions],
         "component": [own.id for own in project.components],
@@ -352,8 +353,11 @@ def _tip(project: Project) -> Iterator[Issue]:
 def _wires(project: Project) -> Iterator[Issue]:
     components = {unit.id: unit.component for unit in project.units}
     pins = {sheet.component: {pin.name for pin in sheet.pins} for sheet in project.datasheets}
+    plugs = {plug.id for plug in project.plugs}
     for wire in project.wires:
         for end in (wire.start, wire.end):
+            if end.plug is not None and end.plug not in plugs:
+                yield _error(f"wire {wire.id} has a {end.plug!r}, which is not in plugs", wire.id)
             component = components.get(end.unit)
             if component is None:
                 yield _error(f"wire {wire.id} goes to {end.unit!r}, which is not there", wire.id)

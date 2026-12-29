@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from partsmith.project.models import Project, Stage
 
 #: Se sube cuando cambia lo que calcula alguna etapa: lo guardado antes deja de valer.
-RULES_VERSION = 9
+RULES_VERSION = 10
 
 
 @dataclass(frozen=True, slots=True)
@@ -29,7 +29,7 @@ STAGES: Mapping[Stage, Inputs] = {
     Stage.COHERENCE: Inputs(tuple(Project.model_fields)),
     Stage.ASSEMBLY: Inputs(("goals", "components", "units", "bodies", "joints", "tip")),
     Stage.LOADS: Inputs(("datasheets",), (Stage.ASSEMBLY,)),
-    Stage.WIRING: Inputs(("wires", "datasheets"), (Stage.ASSEMBLY,)),
+    Stage.WIRING: Inputs(("wires", "plugs", "datasheets"), (Stage.ASSEMBLY,)),
     Stage.POWER: Inputs((), (Stage.LOADS, Stage.WIRING)),
     Stage.FIRMWARE: Inputs(("firmware",), (Stage.LOADS, Stage.WIRING)),
     Stage.SHOPPING: Inputs(("offers", "steps"), (Stage.WIRING, Stage.POWER)),

@@ -21,6 +21,7 @@ from partsmith.models import (
     Millimetres,
     Model,
     Number,
+    PlugSize,
     Point,
     Severity,
     ShaftLine,
@@ -348,9 +349,24 @@ class Tip(Model):
 # --- electrónica y firmware ----------------------------------------------------------------------
 
 
+class Plug(Model):
+    """Un enchufe que ya viene puesto en el cable: es lo que hay que pasar por el agujero."""
+
+    id: Id
+    title: Line
+    #: Ancho y grueso, vistos de frente, y largo, en la dirección del cable.
+    size: PlugSize
+    trust: Trust
+    source: Line
+
+
 class End(Model):
     unit: Id
     pin: Line
+    #: El enchufe de esta punta, si ya está puesto cuando se enhebra el cable.
+    plug: Id | None = None
+    #: El cable sale del propio componente y no se suelta de él, como el de un servo.
+    attached: bool = False
 
 
 class Wire(Model):
@@ -362,11 +378,19 @@ class Wire(Model):
     length: float = Field(gt=0, le=10_000)
     awg: int = Field(ge=10, le=32)
     colour: str = Field(default="", max_length=30)
+    #: Lo que mide por fuera, con su aislante. Sin él se cuenta lo corriente en su calibre.
+    outer_mm: Fact | None = None
 
     @model_validator(mode="after")
     def _two_ends(self) -> Self:
-        if self.start == self.end:
+        if (self.start.unit, self.start.pin) == (self.end.unit, self.end.pin):
             raise ValueError("a wire needs two different ends")
+        if self.start.attached and self.end.attached:
+            raise ValueError("one end of a wire has to come off, or it cannot be put together")
+        if self.outer_mm is not None and not self.copper_mm < self.outer_mm.value <= 60:
+            raise ValueError(
+                f"outer_mm is over the insulation: more than the {self.copper_mm:.2f} mm of copper"
+            )
         return self
 
     @property
@@ -429,6 +453,7 @@ class Project(Model):
     bodies: tuple[Body, ...] = Field(default=(), max_length=60)
     joints: tuple[Joint, ...] = Field(default=(), max_length=60)
     tip: Tip | None = None
+    plugs: tuple[Plug, ...] = Field(default=(), max_length=60)
     wires: tuple[Wire, ...] = Field(default=(), max_length=300)
     firmware: Firmware | None = None
     offers: tuple[Offer, ...] = Field(default=(), max_length=200)
