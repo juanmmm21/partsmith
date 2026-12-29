@@ -30,6 +30,7 @@ from partsmith.models import (
     Vec3,
 )
 from partsmith.overhangs import OverhangKind, find_overhangs, overhang_area
+from partsmith.screws import check_screws
 
 PLA_DENSITY = 1.24
 INFILL = 0.15
@@ -92,6 +93,11 @@ def _round(value: float) -> float:
 
 def _point(values: Iterable[float]) -> Vec3:
     x, y, z = (round(float(value), 2) + 0.0 for value in values)
+    return (x, y, z)
+
+
+def _direction(values: Iterable[float]) -> Vec3:
+    x, y, z = (round(float(value), 5) + 0.0 for value in values)
     return (x, y, z)
 
 
@@ -163,7 +169,10 @@ def measure_holes(shape: Any) -> list[MeasuredHole]:
     from OCP.TopAbs import TopAbs_REVERSED
 
     # Un mismo agujero puede venir partido en dos medias cañas: se suman por eje, radio y altura.
+    # La clave va redondeada para juntarlas; lo medido, no: en un agujero inclinado, un eje con dos
+    # decimales se va décimas de su sitio a pocos centímetros.
     turned: dict[tuple[float, ...], float] = defaultdict(float)
+    exact: dict[tuple[float, ...], Floats] = {}
     for face in shape.Faces():
         if face.geomType() != "CYLINDER":
             continue
@@ -180,17 +189,17 @@ def measure_holes(shape: Any) -> list[MeasuredHole]:
         foot = start - (start @ direction) * direction
         if direction[int(np.argmax(np.abs(direction)))] < 0:
             direction, low, high = -direction, -high, -low
-        key = (*foot, *direction, cylinder.Radius(), low, high)
-        turned[tuple(round(float(value), 2) + 0.0 for value in key)] += (
-            surface.LastUParameter() - surface.FirstUParameter()
-        )
-    whole = [np.array(key) for key, angle in turned.items() if angle >= 2 * math.pi * 0.97]
+        measured = np.array([*foot, *direction, cylinder.Radius(), low, high])
+        key = tuple(round(float(value), 2) + 0.0 for value in measured)
+        turned[key] += surface.LastUParameter() - surface.FirstUParameter()
+        exact.setdefault(key, measured)
+    whole = [exact[key] for key, angle in turned.items() if angle >= 2 * math.pi * 0.97]
     return [
         MeasuredHole(
             diameter=_round(2 * radius),
             depth=_round(high - low),
             at=_point(foot + direction * (low + high) / 2),
-            axis=_point(direction),
+            axis=_direction(direction),
         )
         for foot, direction, (radius, low, high) in (
             (key[:3], key[3:6], key[6:]) for key in _join(whole)
@@ -338,6 +347,7 @@ def check_mounting(
     ]
     gaps = [float(shape.distance(solid)) for solid in solids]
     held = [gap <= FLOATING_MM for gap in gaps]
+    screwed = {job.holds for job in mounting.screws if job.shaft is None}
     findings: list[Finding] = []
     for index, (unit, known) in enumerate(zip(mounting.units, components, strict=True)):
         solid, name = solids[index], f"{unit.unit} ({known.title})"
@@ -372,6 +382,8 @@ def check_mounting(
             _too_tight(shape, solid, name, where)
             or _ok("fit", f"{name} fits where the project puts it", where)
         )
+        if unit.unit in screwed:
+            continue  # De sus agujeros habla la comprobación de los tornillos.
         missing = _loose_holes(known, locations[index], holes)
         if missing:
             findings.append(
@@ -390,6 +402,8 @@ def check_mounting(
                     message=f"{name} has no screw holes: look at what keeps it from falling out",
                 )
             )
+    placed = {unit.unit: solid for unit, solid in zip(mounting.units, solids, strict=True)}
+    findings += check_screws(shape, holes, mounting.screws, placed, to_part)
     for known in {known.name: known for known in components}.values():
         if known.approximate:
             findings.append(_measure_first(known))

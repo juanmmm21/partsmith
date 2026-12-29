@@ -216,8 +216,13 @@ def test_a_hole_is_located_whatever_its_direction(measure: Measure) -> None:
     assert [(h.at, h.depth, h.axis) for h in aside.holes] == [((-15, 6, 14), 10, (1, 0, 0))]
     slanted = cq.Workplane().circle(2).extrude(60, both=True).rotate((0, 0, 0), (0, 1, 0), 30)
     (hole,) = measure(block.cut(slanted.translate((0, 0, 10)))).holes
-    assert hole.axis == (0.5, 0, 0.87)
-    assert hole.at == pytest.approx((0, 0, 10), abs=0.05)
+    # Con dos decimales, a diez centímetros se iría medio milímetro.
+    assert hole.axis == pytest.approx((0.5, 0, 0.8660254), abs=1e-5)
+    # A lo largo, el núcleo de CAD acota la cara con algo de margen; de lado no se puede mover.
+    assert hole.at == pytest.approx((0, 0, 10), abs=0.1)
+    assert hole.at[0] * hole.axis[2] - (hole.at[2] - 10) * hole.axis[0] == pytest.approx(
+        0, abs=0.01
+    )
 
 
 def test_the_holes_that_are_there_are_listed(measure: Measure) -> None:
