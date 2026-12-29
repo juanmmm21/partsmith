@@ -519,6 +519,16 @@ button:disabled {
   padding: 0.375rem 0;
 }
 
+.hinge {
+  padding-bottom: 0.375rem;
+}
+
+.hinge small {
+  display: block;
+  color: var(--quiet);
+  font-size: 0.8125rem;
+}
+
 .control > span:first-child {
   overflow-wrap: anywhere;
 }

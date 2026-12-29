@@ -1,8 +1,8 @@
 import { type ReactNode, useEffect, useState } from 'react'
 import { sentence, wiringUrl } from '../api.ts'
-import { changeLines, done, named, PENDING, type Ready, sorted, type View, when, wireDetails } from '../project.ts'
+import { changeLines, done, motorLine, named, PENDING, type Ready, sorted, type View, when, wireDetails } from '../project.ts'
 import { projectLink } from '../route.ts'
-import type { Angles, Hinge, Issue, ProjectDetail, ProjectScene, Review, WireLine, Wiring } from '../types.ts'
+import type { Angles, Hinge, Issue, MotorLoad, ProjectDetail, ProjectScene, Review, WireLine, Wiring } from '../types.ts'
 import { Mark } from './Inspector.tsx'
 
 /** Lo señalado: una línea del informe por su número, o un cuerpo, componente o cable por su nombre. */
@@ -56,6 +56,7 @@ export function ProjectInspector(props: Props) {
               key={joint.id}
               joint={joint}
               degrees={angles[joint.id] ?? joint.start}
+              load={review ? review.motors.find((motor) => motor.joint === joint.id) ?? null : undefined}
               onTurn={(degrees) => props.onTurn(joint.id, degrees)}
             />
           ))}
@@ -147,30 +148,43 @@ export function ProjectInspector(props: Props) {
   )
 }
 
-function Joint({ joint, degrees, onTurn }: { joint: Hinge; degrees: number; onTurn: (degrees: number) => void }) {
+interface JointProps {
+  joint: Hinge
+  degrees: number
+  /** Sin definir mientras llega el informe; nulo si no la mueve un motor. */
+  load: MotorLoad | null | undefined
+  onTurn: (degrees: number) => void
+}
+
+function Joint({ joint, degrees, load, onTurn }: JointProps) {
+  const detail = `load-${joint.id}`
   const filled = ((degrees - joint.low) / (joint.high - joint.low)) * 100
   return (
-    <label className="control">
-      <span>{named(joint.id)}</span>
-      <output className="value">{Math.round(degrees)}°</output>
-      <input
-        type="range"
-        min={joint.low}
-        max={joint.high}
-        step="any"
-        value={degrees}
-        aria-valuetext={`${Math.round(degrees)} degrees`}
-        style={{ '--filled': `${filled}%` } as React.CSSProperties}
-        onChange={(event) => onTurn(Number(event.target.value))}
-        onKeyDown={(event) => {
-          // Con `step="any"` cada navegador decide cuánto mueve una flecha: aquí, un grado.
-          const by = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1 }[event.key]
-          if (!by) return
-          event.preventDefault()
-          onTurn(Math.min(joint.high, Math.max(joint.low, Math.round(degrees) + by)))
-        }}
-      />
-    </label>
+    <div className="hinge">
+      <label className="control">
+        <span>{named(joint.id)}</span>
+        <output className="value">{Math.round(degrees)}°</output>
+        <input
+          type="range"
+          min={joint.low}
+          max={joint.high}
+          step="any"
+          value={degrees}
+          aria-describedby={load ? detail : undefined}
+          aria-valuetext={`${Math.round(degrees)} degrees`}
+          style={{ '--filled': `${filled}%` } as React.CSSProperties}
+          onChange={(event) => onTurn(Number(event.target.value))}
+          onKeyDown={(event) => {
+            // Con `step="any"` cada navegador decide cuánto mueve una flecha: aquí, un grado.
+            const by = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1 }[event.key]
+            if (!by) return
+            event.preventDefault()
+            onTurn(Math.min(joint.high, Math.max(joint.low, Math.round(degrees) + by)))
+          }}
+        />
+      </label>
+      {load !== null && <small id={detail}>{load ? motorLine(load) : '\u00a0'}</small>}
+    </div>
   )
 }
 

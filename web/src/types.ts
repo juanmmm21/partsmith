@@ -141,6 +141,20 @@ export interface Review {
   checked: ProjectStage[]
   not_checked: ProjectStage[]
   reach_mm: number | null
+  motors: MotorLoad[]
+}
+
+/** Lo que el peso le pide a un motor en su peor postura, en N·m. */
+export interface MotorLoad {
+  joint: string
+  motor: string
+  hanging_g: number
+  torque: number
+  /** Lo que puede sostener; `rated` dice si viene de su hoja o es un tercio del par de bloqueo. */
+  holds: number | null
+  rated: boolean
+  stall: number | null
+  angles: Angles
 }
 
 export type Solid =

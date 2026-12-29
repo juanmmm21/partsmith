@@ -1,6 +1,6 @@
 /** Los textos de un proyecto: lo que se ha comprobado, lo que no y qué ha cambiado. */
 
-import type { Angles, Buy, Changes, Issue, Need, ProjectScene, ProjectStage, Review, ShoppingList, WireLine } from './types.ts'
+import type { Angles, Buy, Changes, Issue, MotorLoad, Need, ProjectScene, ProjectStage, Review, ShoppingList, WireLine } from './types.ts'
 
 /** Lo que quiere decir que una etapa haya salido sin errores. */
 export function done(stage: ProjectStage, scene: ProjectScene | null): string {
@@ -8,6 +8,7 @@ export function done(stage: ProjectStage, scene: ProjectScene | null): string {
   if (stage === 'wiring') return 'The wires join the right pins, and none is known to be too short'
   if (stage === 'power') return 'The supply, connectors and wires carry the working current'
   if (stage === 'build') return 'The steps can be done in that order'
+  if (stage === 'loads') return 'The motors can lift the weight in every pose'
   if (stage === 'shopping') return 'What to buy is counted from the plan'
   if (stage !== 'assembly') return PENDING[stage]
   const moves = scene?.joints.some((joint) => joint.turns)
@@ -37,6 +38,18 @@ export function projectVerdict(review: Review): string {
   if (!review.checked.includes('assembly')) return 'Nothing to mount yet'
   const reach = review.reach_mm === null ? '' : `, reaches ${Math.round(review.reach_mm)} mm`
   return `No mistakes in what is checked${reach}`
+}
+
+/** Lo que carga un motor, en una línea: lo que pide el peso y lo que puede sostener. */
+export function motorLine({ torque, holds, rated }: MotorLoad): string {
+  if (torque < 0.0005) return 'No weight to lift'
+  const asked = `${torque < 0.01 ? 'Under 0.01' : `Up to ${figures(torque)}`} N·m of weight`
+  if (holds === null) return `${asked}, motor strength unknown`
+  return `${asked}, ${rated ? 'holds' : 'holds about'} ${figures(holds)}`
+}
+
+function figures(torque: number): string {
+  return new Intl.NumberFormat('en-GB', { maximumSignificantDigits: 2 }).format(torque)
 }
 
 const RANK = { error: 0, warning: 1, note: 2, ok: 3 }

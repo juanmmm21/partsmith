@@ -3,7 +3,7 @@ import { expect, test } from 'vitest'
 import {
   PENDING,
   changeLines,
-  done,
+  done, motorLine,
   litWires,
   named,
   order,
@@ -90,6 +90,7 @@ const review = (issues: Issue[], rest: Partial<Review> = {}): Review => ({
   checked: ['coherence', 'assembly'],
   not_checked: ['loads'],
   reach_mm: null,
+  motors: [],
   ...rest,
 })
 
@@ -102,7 +103,16 @@ test('the verdict never says more than what was checked', () => {
 })
 
 test('a stage that went well says so, and not that it is pending', () => {
-  for (const stage of ['coherence', 'assembly', 'wiring', 'power', 'shopping', 'build'] as const) expect(done(stage, null)).not.toBe(PENDING[stage])
+  for (const stage of ['coherence', 'assembly', 'wiring', 'loads', 'power', 'shopping', 'build'] as const) expect(done(stage, null)).not.toBe(PENDING[stage])
+})
+
+test('a motor says what it carries and what it can hold', () => {
+  const load = { joint: 'lift', motor: 'servo', hanging_g: 200, torque: 0.6169, holds: 0.981, rated: true, stall: 3, angles: {} }
+  expect(motorLine(load)).toBe('Up to 0.62 N·m of weight, holds 0.98')
+  expect(motorLine({ ...load, holds: 0.06, rated: false })).toBe('Up to 0.62 N·m of weight, holds about 0.06')
+  expect(motorLine({ ...load, holds: null, rated: false })).toBe('Up to 0.62 N·m of weight, motor strength unknown')
+  expect(motorLine({ ...load, torque: 0.0007 })).toBe('Under 0.01 N·m of weight, holds 0.98')
+  expect(motorLine({ ...load, torque: 0 })).toBe('No weight to lift')
 })
 
 test('issues keep their number when they are put in order', () => {
