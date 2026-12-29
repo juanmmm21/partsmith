@@ -154,22 +154,30 @@
         {
           "x": -4.2,
           "y": -10.25,
-          "diameter": 1.6
+          "diameter": 1.6,
+          "thread": "M2",
+          "depth": 3.85
         },
         {
           "x": -4.2,
           "y": 10.25,
-          "diameter": 1.6
+          "diameter": 1.6,
+          "thread": "M2",
+          "depth": 3.85
         },
         {
           "x": 16.5,
           "y": -10.25,
-          "diameter": 1.6
+          "diameter": 1.6,
+          "thread": "M2",
+          "depth": 3.85
         },
         {
           "x": 16.5,
           "y": 10.25,
-          "diameter": 1.6
+          "diameter": 1.6,
+          "thread": "M2",
+          "depth": 3.85
         }
       ],
       "mount_z": 34.35,
@@ -182,7 +190,81 @@
       },
       "trust": "datasheet",
       "source": "Waveshare ST3215 drawing and STEP model (files.waveshare.com, ST3215-2D and ST3215-3D)",
-      "approximate": "the cable plugs and the bend of the cables are not included. The four holes are the ones on the driven side; on the idler side the far pair is 3.75 mm further out"
+      "approximate": "the cable plugs and the bend of the cables are not included. The four holes are the ones on the driven side; on the idler side the far pair is 3.75 mm further out. Threads are taken from the diameter of the holes in the model, 2.5 mm in the horns and 1.6 mm in the case; the depth in the case comes from an earlier model of the servo, because this one has only 1.4 mm",
+      "horn": [
+        {
+          "x": -5.5,
+          "y": 0,
+          "diameter": 2.5,
+          "z": 37.8,
+          "side": "+z",
+          "thread": "M3",
+          "depth": 2.5
+        },
+        {
+          "x": -12.5,
+          "y": 7,
+          "diameter": 2.5,
+          "z": 37.8,
+          "side": "+z",
+          "thread": "M3",
+          "depth": 2.5
+        },
+        {
+          "x": -19.5,
+          "y": 0,
+          "diameter": 2.5,
+          "z": 37.8,
+          "side": "+z",
+          "thread": "M3",
+          "depth": 2.5
+        },
+        {
+          "x": -12.5,
+          "y": -7,
+          "diameter": 2.5,
+          "z": 37.8,
+          "side": "+z",
+          "thread": "M3",
+          "depth": 2.5
+        },
+        {
+          "x": -5.5,
+          "y": 0,
+          "diameter": 2.5,
+          "z": 0.55,
+          "side": "-z",
+          "thread": "M3",
+          "depth": 2.2
+        },
+        {
+          "x": -12.5,
+          "y": 7,
+          "diameter": 2.5,
+          "z": 0.55,
+          "side": "-z",
+          "thread": "M3",
+          "depth": 2.2
+        },
+        {
+          "x": -19.5,
+          "y": 0,
+          "diameter": 2.5,
+          "z": 0.55,
+          "side": "-z",
+          "thread": "M3",
+          "depth": 2.2
+        },
+        {
+          "x": -12.5,
+          "y": -7,
+          "diameter": 2.5,
+          "z": 0.55,
+          "side": "-z",
+          "thread": "M3",
+          "depth": 2.2
+        }
+      ]
     },
     {
       "id": "servo-driver-esp32",
@@ -684,6 +766,22 @@
             90
           ]
         }
+      ],
+      "fasteners": [
+        {
+          "screw": "M2",
+          "length": 5,
+          "count": 4,
+          "into": "component",
+          "unit": "base-servo"
+        },
+        {
+          "screw": "M2.5",
+          "length": 8,
+          "count": 4,
+          "into": "plastic",
+          "unit": "board"
+        }
       ]
     },
     {
@@ -739,6 +837,22 @@
             90,
             0
           ]
+        }
+      ],
+      "fasteners": [
+        {
+          "screw": "M3",
+          "length": 6,
+          "count": 4,
+          "into": "component",
+          "joint": "base-turn"
+        },
+        {
+          "screw": "M2",
+          "length": 5,
+          "count": 4,
+          "into": "component",
+          "unit": "shoulder-servo"
         }
       ]
     },
@@ -825,6 +939,22 @@
             180
           ]
         }
+      ],
+      "fasteners": [
+        {
+          "screw": "M3",
+          "length": 6,
+          "count": 8,
+          "into": "component",
+          "joint": "shoulder"
+        },
+        {
+          "screw": "M2",
+          "length": 5,
+          "count": 4,
+          "into": "component",
+          "unit": "elbow-servo"
+        }
       ]
     },
     {
@@ -909,6 +1039,22 @@
             0,
             180
           ]
+        }
+      ],
+      "fasteners": [
+        {
+          "screw": "M3",
+          "length": 6,
+          "count": 8,
+          "into": "component",
+          "joint": "elbow"
+        },
+        {
+          "screw": "M2",
+          "length": 5,
+          "count": 4,
+          "into": "component",
+          "unit": "wrist-servo"
         }
       ]
     },
@@ -995,6 +1141,22 @@
             -90
           ]
         }
+      ],
+      "fasteners": [
+        {
+          "screw": "M3",
+          "length": 6,
+          "count": 8,
+          "into": "component",
+          "joint": "wrist"
+        },
+        {
+          "screw": "M2",
+          "length": 5,
+          "count": 4,
+          "into": "component",
+          "unit": "gripper-servo"
+        }
       ]
     },
     {
@@ -1038,6 +1200,15 @@
             15,
             4
           ]
+        }
+      ],
+      "fasteners": [
+        {
+          "screw": "M3",
+          "length": 6,
+          "count": 4,
+          "into": "component",
+          "joint": "gripper"
         }
       ]
     }

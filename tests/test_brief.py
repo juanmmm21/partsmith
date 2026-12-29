@@ -327,6 +327,8 @@ def test_the_part_goes_back_to_where_it_was_measured(
     document = plan()
     chosen = next(one for one in document["bodies"] if one["id"] == body)
     chosen["part_rotate"] = list(rotate)
+    # Aquí se mira el sitio de la pieza; de los tornillos habla `test_screws.py`.
+    chosen["fasteners"] = []
     started, wrong, half = call(
         workshop,
         ("partsmith_project_start", {"document": document}),
