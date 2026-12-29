@@ -151,12 +151,13 @@ Any MCP client that starts a local server works the same way. The assistant read
 
 Ask your assistant for something with several parts and bought components, such as a camera that turns, a tank level sensor or a robot. It asks what only you know, chooses the components and keeps every decision in partsmith as one document with all its versions. You can change your mind later and see what that affects.
 
-partsmith checks two things:
+partsmith checks three things:
 
 - **The document does not contradict itself.** Every name exists, every component is mounted somewhere, a wire goes to a pin that is there and a motor can turn as far as its joint needs.
 - **It fits and it moves.** Components, parts and the room reserved for parts still to be designed are placed and moved through the travel of each joint, looking for collisions. The axis of each motor has to match its joint. If the project states a reach, it is measured.
+- **The wires join pins that go together.** Everything joined by wires, or inside a component, is looked at as one line. It finds short circuits, a 5 V signal on a 3.3 V pin, two supplies joined, components that get no power or do not share ground, and pins used twice by mistake. The voltages come from the datasheets in the project, and what they do not say is reported as not checked.
 
-Loads, wiring, power, firmware, shopping and assembly steps can be written down, but partsmith does not verify them, and says so in every answer.
+Loads, cable lengths, whether the supply is strong enough, firmware, shopping and assembly steps can be written down, but partsmith does not verify them, and says so in every answer.
 
 The **Projects** section of the web page shows the result: everything mounted, a slider for each joint, the checks and the versions. Bought components are drawn dark, and the room kept for a part that does not exist yet is see-through. Choosing a collision puts the project in the pose where it happens. From there you can go back to an earlier version; for any other change, ask your assistant.
 
