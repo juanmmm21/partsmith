@@ -1,4 +1,13 @@
-import type { DesignStep, ParamValue, Part, Workshop } from './types.ts'
+import type {
+  DesignStep,
+  ParamValue,
+  Part,
+  ProjectDetail,
+  ProjectLine,
+  ProjectScene,
+  Review,
+  Workshop,
+} from './types.ts'
 
 export class ApiError extends Error {}
 
@@ -53,6 +62,20 @@ export const deletePart = (id: string) => request<void>(`parts/${id}`, { method:
 export const adjustPart = (id: string, params: Record<string, ParamValue>, signal: AbortSignal) =>
   request<Part>(`parts/${id}/adjust`, post({ params }, { signal }))
 export const fileUrl = (id: string, kind: 'stl' | 'png' | 'step' | 'py') => `/api/parts/${id}/${kind}`
+
+const versioned = (path: string, version: number) => `${path}?version=${version}`
+
+export const getProjects = () => request<ProjectLine[]>('projects')
+export const getProject = (id: string, version: number | null, signal: AbortSignal) =>
+  request<ProjectDetail>(version === null ? `projects/${id}` : versioned(`projects/${id}`, version), { signal })
+export const getReview = (id: string, version: number, signal: AbortSignal) =>
+  request<Review>(versioned(`projects/${id}/review`, version), { signal })
+export const getScene = (id: string, version: number, signal: AbortSignal) =>
+  request<ProjectScene>(versioned(`projects/${id}/scene`, version), { signal })
+export const restoreProject = (id: string, version: number) =>
+  request<ProjectDetail>(`projects/${id}/restore`, post({ version }))
+export const deleteProject = (id: string) => request<void>(`projects/${id}`, { method: 'DELETE' })
+export const drawingUrl = (id: string, version: number) => `/api/${versioned(`projects/${id}/png`, version)}`
 
 export interface DesignRequest {
   request: string

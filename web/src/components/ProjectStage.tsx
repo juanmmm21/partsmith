@@ -1,0 +1,105 @@
+import { useEffect, useRef, useState } from 'react'
+import { drawingUrl, fileUrl } from '../api.ts'
+import { size } from '../format.ts'
+import { projectVerdict } from '../project.ts'
+import type { Tone } from '../rig.ts'
+import type { Angles, ProjectDetail, ProjectScene, Review, Vec3 } from '../types.ts'
+import { useViewer } from '../useViewer.ts'
+import { Frame } from './icons.tsx'
+
+/** La mesa de trabajo, más grande que la cama: un proyecto no tiene que caber en la impresora. */
+const TABLE: Vec3 = [600, 600, 0]
+
+export interface Pose {
+  angles: Angles
+  /** De golpe al arrastrar un mando; acompañado al saltar a una postura. */
+  smooth: boolean
+}
+
+export interface Highlight {
+  names: string[]
+  tone: Tone
+}
+
+interface Props {
+  project: ProjectDetail
+  scene: ProjectScene | null
+  review: Review | null
+  problem: string | null
+  busy: boolean
+  pose: Pose
+  highlight: Highlight
+}
+
+export function ProjectStage({ project, scene, review, problem, busy, pose, highlight }: Props) {
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const shown = useRef<string | null>(null)
+  const [measured, setMeasured] = useState<Vec3 | null>(null)
+  const { viewer, state, giveUp } = useViewer(canvas, TABLE)
+  const latest = useRef({ pose, highlight })
+  latest.current = { pose, highlight }
+
+  useEffect(() => {
+    if (state !== 'ready' || !scene || !viewer.current) return
+    const current = viewer.current
+    let alive = true
+    const isNew = shown.current !== project.id
+    if (isNew) setMeasured(null)
+    current
+      .showScene(scene, (part) => fileUrl(part, 'stl'), isNew)
+      .then((extent) => {
+        if (!alive || !extent) return
+        shown.current = project.id
+        setMeasured(scene.bodies.some((body) => body.elements.length > 0) ? extent : null)
+        // Lo que se movió o señaló mientras cargaba se aplica ahora.
+        current.pose(latest.current.pose.angles, false)
+        current.highlight(latest.current.highlight.names, latest.current.highlight.tone)
+      })
+      .catch(() => alive && giveUp())
+    return () => {
+      alive = false
+    }
+  }, [scene, state])
+
+  useEffect(() => viewer.current?.pose(pose.angles, pose.smooth), [pose])
+  useEffect(() => viewer.current?.highlight(highlight.names, highlight.tone), [highlight])
+
+  return (
+    <section className="stage" aria-label="Project" aria-busy={busy}>
+      <header className="figure">
+        <h1>{project.title}</h1>
+        {project.drawable && (
+          <p className="measure">
+            {measured ? size(measured.map(Math.round) as Vec3) : '\u00a0'}
+            {measured && <span> mm</span>}
+          </p>
+        )}
+        <p className="gist">{review ? projectVerdict(review) : 'Checking it…'}</p>
+      </header>
+      <div className="bed" data-busy={busy}>
+        {state === 'flat' ? (
+          project.drawable && <img src={drawingUrl(project.id, project.version)} alt={`Drawing of ${project.title}`} />
+        ) : (
+          <canvas
+            ref={canvas}
+            role="img"
+            aria-label={project.drawable ? `${project.title}, 3D view you can turn` : 'Empty table'}
+          />
+        )}
+        {!project.drawable && !busy && (
+          <p className="nothing">{problem ?? 'There is nothing to draw yet. The bodies come later in the plan.'}</p>
+        )}
+        {scene && state === 'ready' && project.drawable && (
+          <button
+            type="button"
+            className="icon-button reframe"
+            aria-label="Center the project"
+            onClick={() => viewer.current?.frameAll()}
+          >
+            <Frame />
+          </button>
+        )}
+      </div>
+    </section>
+  )
+}

@@ -121,15 +121,34 @@ button:disabled {
 .app {
   display: grid;
   grid-template-columns: 17.5rem minmax(0, 1fr) 20rem;
+  grid-template-rows: auto minmax(0, 1fr);
   height: 100dvh;
+}
+
+[hidden] {
+  display: none !important;
 }
 
 .app[data-empty='true'] {
   grid-template-columns: 17.5rem minmax(0, 1fr);
 }
 
+.app > .sections {
+  justify-self: start;
+  margin: 1.25rem 1.25rem 0;
+}
+
+.app > .shelf {
+  grid-area: 2 / 1;
+}
+
+.app > .inspector {
+  grid-area: 1 / 3 / 3;
+}
+
 .app > main {
   display: flex;
+  grid-area: 1 / 2 / 3;
   flex-direction: column;
   align-items: center;
   min-width: 0;
@@ -279,6 +298,10 @@ button:disabled {
   height: 42px;
   border-radius: 0.5rem;
   background: #fff;
+}
+
+.thumb:empty {
+  background: var(--line);
 }
 
 /* La imagen lleva las medidas escritas debajo; a este tamaño no se leen y se dejan fuera. */
@@ -751,7 +774,7 @@ li[data-picked='true'] .finding {
   background: var(--sunk);
 }
 
-.mode button {
+.mode :is(button, a) {
   min-height: 2rem;
   padding: 0 0.75rem;
   border-radius: 0.5625rem;
@@ -760,7 +783,7 @@ li[data-picked='true'] .finding {
   font-weight: 500;
 }
 
-.mode button[aria-pressed='true'] {
+.mode :is(button[aria-pressed='true'], a[aria-current]) {
   background: var(--paper);
   box-shadow: 0 1px 3px rgb(20 20 20 / 12%);
   color: var(--ink);
@@ -986,6 +1009,194 @@ li[data-picked='true'] .finding {
   font-size: 0.8125rem;
 }
 
+/* --- proyectos ----------------------------------------------------------------------------- */
+
+.sections a {
+  display: grid;
+  place-items: center;
+  text-decoration: none;
+}
+
+.app > .sections {
+  background: var(--line);
+}
+
+a.card,
+a.version {
+  color: inherit;
+  text-decoration: none;
+}
+
+.nothing {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  max-width: 22rem;
+  margin: auto;
+  color: var(--quiet);
+  text-align: center;
+  text-wrap: balance;
+}
+
+.request {
+  overflow-wrap: anywhere;
+}
+
+.request p:first-child {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--ink);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+:is(.request, .welcome) a {
+  color: var(--ink);
+  text-underline-offset: 0.2em;
+}
+
+.welcome code {
+  display: inline-block;
+  max-width: 100%;
+  margin-top: 0.75rem;
+  padding: 0.625rem 0.875rem;
+  border-radius: 0.75rem;
+  background: var(--paper);
+  box-shadow: var(--shadow);
+  font: 400 0.875rem/1.5 ui-monospace, monospace;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.quiet {
+  flex: none;
+  padding: 0.375rem 0;
+  color: var(--quiet);
+  font-size: 0.875rem;
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: var(--strong-line);
+  text-underline-offset: 0.25em;
+}
+
+.quiet.more {
+  display: block;
+}
+
+.quiet:disabled {
+  visibility: hidden;
+}
+
+.control output {
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.fold {
+  margin-top: 0.5rem;
+}
+
+.fold summary {
+  padding: 0.4375rem 0;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.fold summary::marker {
+  color: var(--quiet);
+}
+
+.unchecked {
+  padding: 0.5rem 0 0 1rem;
+  list-style: disc;
+}
+
+.unchecked li {
+  padding: 0.1875rem 0;
+}
+
+.unchecked li::marker {
+  color: var(--strong-line);
+}
+
+:is(.contents, .versions) small {
+  display: block;
+  color: var(--quiet);
+  font-size: 0.8125rem;
+  line-height: 1.35;
+}
+
+:is(.contents, .versions) strong {
+  font-weight: 500;
+}
+
+.contents .finding {
+  display: block;
+}
+
+.contents li ul {
+  margin-left: 0.875rem;
+}
+
+.contents > li + li {
+  margin-top: 0.375rem;
+}
+
+.body {
+  display: flex;
+  align-items: center;
+  gap: 1.25rem;
+}
+
+.finding[aria-pressed='true'],
+.version[aria-current] {
+  background: var(--paper);
+  box-shadow: var(--shadow);
+}
+
+li[data-picked='true'] .finding[aria-pressed='true'] {
+  background: var(--pink-wash);
+  box-shadow: none;
+}
+
+@media (hover: hover) {
+  .version:not([aria-current]):hover {
+    background: var(--sunk);
+  }
+
+  .quiet:hover {
+    color: var(--ink);
+  }
+}
+
+.changes {
+  margin: 0.375rem 0 0.75rem 2rem;
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+
+.changes div {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.changes dt {
+  flex: none;
+  width: 3.75rem;
+  color: var(--quiet);
+}
+
+.changes dd {
+  margin: 0;
+}
+
 /* --- pantallas estrechas ------------------------------------------------------------------- */
 
 @media (max-width: 68rem) {
@@ -999,6 +1210,11 @@ li[data-picked='true'] .finding {
 
   .app > main {
     padding: 1.25rem 1rem 1rem;
+  }
+
+  .app > .sections {
+    align-self: center;
+    margin: 1rem 1rem 0;
   }
 
   .stage {
@@ -1063,7 +1279,9 @@ li[data-picked='true'] .finding {
 
 @media (pointer: coarse) {
   .chip,
-  .mode button {
+  .quiet,
+  .fold summary,
+  .mode :is(button, a) {
     min-height: 2.75rem;
   }
 

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { fileUrl, sentence } from '../api.ts'
 import { decimals } from '../format.ts'
-import type { Finding, ParamSpec, ParamValue, Part } from '../types.ts'
+import type { Finding, ParamSpec, ParamValue, Part, Severity } from '../types.ts'
 import { Alert, Check, Download, Trash } from './icons.tsx'
 
 interface Props {
@@ -83,6 +83,15 @@ function order(findings: Finding[]) {
 
 const SEVERITY = { ok: 'Correct', note: 'Advice', warning: 'Warning', error: 'Error' }
 
+export function Mark({ severity }: { severity: Severity }) {
+  return (
+    <span className="mark" data-severity={severity} title={SEVERITY[severity]}>
+      {severity === 'ok' ? <Check /> : <Alert />}
+      <span className="visually-hidden">{SEVERITY[severity]}: </span>
+    </span>
+  )
+}
+
 function FindingRow({ finding, picked, onPick }: { finding: Finding; picked: boolean; onPick: () => void }) {
   const row = useRef<HTMLLIElement>(null)
   useEffect(() => {
@@ -90,13 +99,8 @@ function FindingRow({ finding, picked, onPick }: { finding: Finding; picked: boo
   }, [picked])
   const body = (
     <>
-      <span className="mark" data-severity={finding.severity} title={SEVERITY[finding.severity]}>
-        {finding.severity === 'ok' ? <Check /> : <Alert />}
-      </span>
-      <span>
-        <span className="visually-hidden">{SEVERITY[finding.severity]}: </span>
-        {sentence(finding.message)}
-      </span>
+      <Mark severity={finding.severity} />
+      <span>{sentence(finding.message)}</span>
     </>
   )
   return (
