@@ -347,6 +347,8 @@ def _tip(project: Project) -> Iterator[Issue]:
     for goal in project.goals:
         if goal.measure == "reach" and project.tip is None:
             yield _error("a reach needs the tip it is measured to", goal.id)
+        if goal.measure == "payload" and project.tip is None:
+            yield _error("a payload needs the tip it hangs from", goal.id)
     if project.tip is None:
         return
     if project.tip.body not in {body.id for body in project.bodies}:

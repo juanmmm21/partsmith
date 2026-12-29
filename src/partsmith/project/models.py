@@ -222,7 +222,7 @@ class Goal(Model):
     unit: str = Field(default="", max_length=12)
     assumed: bool = False
     #: Con qué cifra calculada se compara. Sin esto es solo texto y nadie lo comprueba.
-    measure: Literal["reach", "cost"] | None = None
+    measure: Literal["reach", "cost", "payload"] | None = None
 
     @model_validator(mode="after")
     def _bounded(self) -> Self:
@@ -236,6 +236,10 @@ class Goal(Model):
             self.most is None or not re.fullmatch("[A-Z]{3}", self.unit)
         ):
             raise ValueError("a cost needs `most` and the currency as its unit, such as EUR")
+        if self.measure == "payload" and (
+            self.least is None or self.least <= 0 or self.unit not in ("g", "kg")
+        ):
+            raise ValueError("a payload needs `least`, above zero, in g or kg")
         return self
 
 
@@ -490,6 +494,8 @@ class Project(Model):
     bodies: tuple[Body, ...] = Field(default=(), max_length=60)
     joints: tuple[Joint, ...] = Field(default=(), max_length=60)
     tip: Tip | None = None
+    #: Hacia dónde queda arriba, visto desde el cuerpo fijo: colgado en una pared no es Z.
+    up: tuple[Number, Number, Number] = (0.0, 0.0, 1.0)
     tried: tuple[Tried, ...] = Field(default=(), max_length=60)
     plugs: tuple[Plug, ...] = Field(default=(), max_length=60)
     wires: tuple[Wire, ...] = Field(default=(), max_length=300)
@@ -498,6 +504,12 @@ class Project(Model):
     offers: tuple[Offer, ...] = Field(default=(), max_length=200)
     steps: tuple[Step, ...] = Field(default=(), max_length=100)
     trials: tuple[Trial, ...] = Field(default=(), max_length=60)
+
+    @model_validator(mode="after")
+    def _some_way_up(self) -> Self:
+        if not any(self.up):
+            raise ValueError("up has no direction")
+        return self
 
 
 class Stage(StrEnum):

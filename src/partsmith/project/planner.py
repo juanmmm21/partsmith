@@ -20,6 +20,7 @@ from partsmith.project.coherence import check_coherence
 from partsmith.project.drawing import paint
 from partsmith.project.fastening import check_fastening
 from partsmith.project.lengths import check_lengths
+from partsmith.project.loads import MotorLoad, check_loads, motorised
 from partsmith.project.models import Issue, Project, Stage
 from partsmith.project.power import check_power
 from partsmith.project.scene import Scene, scene
@@ -59,6 +60,8 @@ class Review(Model):
     checked: tuple[Stage, ...]
     not_checked: tuple[Stage, ...]
     reach_mm: float | None = None
+    #: Lo que el peso le pide a cada motor en su peor postura.
+    motors: tuple[MotorLoad, ...] = ()
 
 
 class Changes(Model):
@@ -114,6 +117,7 @@ class Planner:
         issues = tuple(check_coherence(project))
         done = [Stage.COHERENCE]
         reach = None
+        motors: tuple[MotorLoad, ...] = ()
         # Sin coherencia, lo demás mediría otra cosa. Una etapa sin nada que mirar no se da por
         # comprobada: sin cuerpos no hay montaje, y sin cables no hay cableado.
         coherent = not _wrong(issues)
@@ -123,6 +127,11 @@ class Planner:
             issues += tuple(check_parts(project, self._parts.find))
             reach = assembly.reach_mm
             done.append(Stage.ASSEMBLY)
+            loads = check_loads(project, stored_meshes(self._parts), self._parts.find)
+            issues += loads.issues
+            motors = loads.motors
+            if loads.counted:
+                done.append(Stage.LOADS)
         if coherent and project.wires:
             wiring = check_wiring(project).issues
             # Un cable corto no cambia por dónde va la corriente: no impide calcularla.
@@ -145,8 +154,14 @@ class Planner:
             ok=not _wrong(issues),
             issues=issues,
             checked=tuple(done),
-            not_checked=tuple(stage for stage in Stage if stage not in done),
+            not_checked=tuple(
+                stage
+                for stage in Stage
+                # Sin motores no hay peso que mirar: decir que falta sería pedir algo que no existe.
+                if stage not in done and (stage is not Stage.LOADS or motorised(project))
+            ),
             reach_mm=None if reach is None else round(reach, 1),
+            motors=motors,
         )
 
     def preview(

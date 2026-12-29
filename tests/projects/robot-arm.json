@@ -15,7 +15,8 @@
       "what": "Weight it lifts with the arm stretched out",
       "least": 100,
       "unit": "g",
-      "assumed": true
+      "assumed": true,
+      "measure": "payload"
     }
   ],
   "questions": [

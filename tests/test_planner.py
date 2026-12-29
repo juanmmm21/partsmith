@@ -181,10 +181,14 @@ def test_different_projects_are_checked_the_same_way(
 ) -> None:
     review = planner.start(document).review
     assert review.ok, review.issues
-    assert review.checked == (Stage.COHERENCE, Stage.ASSEMBLY, Stage.WIRING, Stage.POWER)
+    # Las cargas solo cuentan donde hay motores: en los demás ni están hechas ni faltan.
+    loads = {Stage.LOADS} if document.get("joints") else set()
+    assert set(review.checked) == {Stage.COHERENCE, Stage.ASSEMBLY, Stage.WIRING, Stage.POWER} | (
+        loads
+    )
     # Lo que aún no se comprueba se dice siempre.
-    assert set(review.checked) | set(review.not_checked) == set(Stage)
-    assert Stage.LOADS in review.not_checked
+    assert set(review.checked) | set(review.not_checked) == set(Stage) - {Stage.LOADS} | loads
+    assert Stage.FIRMWARE in review.not_checked
 
 
 def test_wires_are_not_called_checked_until_there_are_some(planner: Planner) -> None:
@@ -343,6 +347,7 @@ def test_the_guide_cannot_go_stale() -> None:
     assert "low number" in guide
     assert "Shaft at (-5.4, 0), along Z." in guide
     lists = {n for n, f in Project.model_fields.items() if str(f.annotation).startswith("tuple")}
+    lists.remove("up")  # Tres números, no una lista de entradas.
     assert lists == set(KEYS)
 
 

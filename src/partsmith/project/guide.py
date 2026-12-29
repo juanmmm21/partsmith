@@ -32,6 +32,8 @@ with or without motors.
    `typical` for anything else. Never invent a figure.
 4. **Mount it.** Each body is what moves together. Before a part exists, reserve its room with boxes
    and cylinders in `space`. Fix every error, then look at the preview.
+   If it has motors, `motors` says what the weight asks of each one in its worst pose, and what it can
+   keep up. Do it again once the parts exist: until then their plastic is a guess.
 5. **Make the parts** one body at a time. First decide how it will be printed: `part_rotate` is the
    turn that takes the printed part to its place in the body. List its screws in `fasteners`, each
    with the `unit` it holds, or the `joint` whose horn it goes to. Then read partsmith_project_brief,
@@ -94,7 +96,11 @@ Low voltage only, from a bought power supply. No mains wiring and no home-made l
   the holes that turn with the shaft. Horns that come loose in a bag differ: measure them.
 - Touching is fine. Overlapping is not, except a component inside the `space` of its own body.
 - `tip` is the point the machine works with. With `"measure": "reach"`, a goal is compared with the
-  distance from the axis of `measured_from` to that point.
+  distance from the axis of `measured_from` to that point. With `"measure": "payload"` and `least` in
+  g or kg, that weight hangs from the tip when the motors are checked.
+- `up` is the way up seen from the base body, `[0, 0, 1]` unless it hangs on a wall or a ceiling.
+- `rated_torque` is what a motor can keep up; `stall_torque`, what it gives for a moment. If the
+  datasheet has only the second, leave the first out: a third of it is counted.
 - `low_volts` and `high_volts` are what a `power-out` or `output` pin gives, and what any other pin
   takes: for an input, what it reads as high and the most it stands. `drives_volts` is what a
   `bidirectional` pin gives when it sends.
