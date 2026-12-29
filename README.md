@@ -141,7 +141,7 @@ Any MCP client that starts a local server works the same way. The assistant read
 | --- | --- |
 | `partsmith_guide` | How to write a part, with the catalogue |
 | `partsmith_templates`, `partsmith_from_template` | The ready-made parts |
-| `partsmith_make` | Build and measure a script |
+| `partsmith_make` | Build and measure a script, on its own or for a body of a project |
 | `partsmith_adjust` | Change measurements of a part |
 | `partsmith_parts`, `partsmith_part` | Parts made so far |
 | `partsmith_preview` | The preview image |
@@ -161,6 +161,8 @@ partsmith checks five things:
 
 Once there are wires, the project has a wiring diagram, drawn from the same pins and wires that are checked. Each component is a box with its pins, and each wire is one line with its own number, its colour and a thickness that follows its gauge. A list says where each number goes, and what to cut: colour, gauge and length. Where grounds or supplies would cover the drawing, they are cut short and carry the same number at both ends.
 
+When it is time to make the part of a body, partsmith gives the assistant a brief: the room it has, each component with its screw holes and shaft, the joints and the cables, all in the frame the part is drawn in. The part is then measured against what the project says, wherever the script claims things are. If a component moves later, the project says that its part has to be made again.
+
 Loads, the path each cable takes, firmware, shopping and assembly steps can be written down, but partsmith does not verify them, and says so in every answer.
 
 The **Projects** section of the web page shows the result: everything mounted, a slider for each joint, the checks and the versions. Bought components are drawn dark, and the room kept for a part that does not exist yet is see-through. Choosing a collision puts the project in the pose where it happens. **Wiring** changes to the diagram, where choosing a problem lights up the wires it is about, and which can be saved as an SVG to print. From there you can go back to an earlier version; for any other change, ask your assistant.
@@ -174,6 +176,7 @@ The **Projects** section of the web page shows the result: everything mounted, a
 | `partsmith_project_guide` | How to plan a project, with every field and an example |
 | `partsmith_project_start`, `partsmith_project_change` | Start a project, or change it and check it again |
 | `partsmith_projects`, `partsmith_project` | Projects kept so far, and one of them in any version |
+| `partsmith_project_brief` | What the project has decided about the part of one body, before writing it |
 | `partsmith_project_restore` | Go back to an earlier version |
 | `partsmith_project_preview` | A drawing of everything mounted, with the joints where you want them |
 | `partsmith_project_wiring` | The wiring diagram, with the list of wires |
