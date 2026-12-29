@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { drawingUrl, fileUrl } from '../api.ts'
 import { size } from '../format.ts'
-import { projectVerdict, type View } from '../project.ts'
+import { money, projectVerdict, shelves, type View, views } from '../project.ts'
 import type { Tone } from '../rig.ts'
-import type { Angles, ProjectDetail, ProjectScene, Review, Vec3, Wiring } from '../types.ts'
+import type { Angles, ProjectDetail, ProjectScene, Review, ShoppingList, Vec3, Wiring } from '../types.ts'
 import { useViewer } from '../useViewer.ts'
 import { Frame } from './icons.tsx'
+import { ShoppingSheet } from './ShoppingSheet.tsx'
 import { WiringSheet } from './WiringSheet.tsx'
 
 /** La mesa de trabajo, más grande que la cama: un proyecto no tiene que caber en la impresora. */
@@ -32,17 +33,16 @@ interface Props {
   highlight: Highlight
   view: View
   wiring: Wiring | null
+  list: ShoppingList | null
   onView: (view: View) => void
   onPick: (name: string | null) => void
 }
 
-const VIEWS = [
-  { name: 'mounted', title: 'Mounted' },
-  { name: 'wiring', title: 'Wiring' },
-] as const
+const TITLES: Record<View, string> = { mounted: 'Mounted', wiring: 'Wiring', shopping: 'Shopping' }
 
 export function ProjectStage(props: Props) {
-  const { project, scene, review, problem, busy, pose, highlight, view, wiring } = props
+  const { project, scene, review, problem, busy, pose, highlight, view, wiring, list } = props
+  const there = views({ drawn: project.drawable, wired: wiring !== null, listed: list !== null })
   const canvas = useRef<HTMLCanvasElement>(null)
   const shown = useRef<string | null>(null)
   const [measured, setMeasured] = useState<Vec3 | null>(null)
@@ -84,6 +84,8 @@ export function ProjectStage(props: Props) {
             {wiring ? wiring.wires.length : '\u00a0'}
             {wiring && <span>{wiring.wires.length === 1 ? ' wire' : ' wires'}</span>}
           </p>
+        ) : view === 'shopping' ? (
+          list && <Cost list={list} />
         ) : (
           project.drawable && (
             <p className="measure">
@@ -93,11 +95,11 @@ export function ProjectStage(props: Props) {
           )
         )}
         <p className="gist">{review ? projectVerdict(review) : 'Checking it…'}</p>
-        {project.wired && (
+        {there.length > 1 && (
           <div className="mode views" role="group" aria-label="What to look at">
-            {VIEWS.map(({ name, title }) => (
+            {there.map((name) => (
               <button key={name} type="button" aria-pressed={view === name} onClick={() => props.onView(name)}>
-                {title}
+                {TITLES[name]}
               </button>
             ))}
           </div>
@@ -106,8 +108,9 @@ export function ProjectStage(props: Props) {
       {view === 'wiring' && wiring && (
         <WiringSheet key={project.id} title={project.title} wiring={wiring} highlight={highlight} onPick={props.onPick} />
       )}
+      {view === 'shopping' && list && <ShoppingSheet key={project.id} title={project.title} list={list} />}
       {/* La mesa sigue montada detrás: volver a ella no la carga otra vez ni pierde el encuadre. */}
-      <div className="bed" data-busy={busy} data-behind={view === 'wiring'}>
+      <div className="bed" data-busy={busy} data-behind={view !== 'mounted'}>
         {state === 'flat' ? (
           project.drawable && <img src={drawingUrl(project.id, project.version)} alt={`Drawing of ${project.title}`} />
         ) : (
@@ -132,5 +135,19 @@ export function ProjectStage(props: Props) {
         )}
       </div>
     </section>
+  )
+}
+
+/** Lo que cuesta. Mientras falte algo, es lo que cuesta hasta ahora. */
+function Cost({ list }: { list: ShoppingList }) {
+  const missing = shelves(list).find.length
+  if (list.totals.length === 0) {
+    return missing > 0 && <p className="measure">{missing}<span>{missing === 1 ? ' thing to find' : ' things to find'}</span></p>
+  }
+  return (
+    <p className="measure">
+      {list.totals.map(({ cost, currency }) => money(cost, currency)).join(' + ')}
+      {!list.complete && <span> so far</span>}
+    </p>
   )
 }

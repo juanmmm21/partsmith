@@ -1,12 +1,13 @@
 /** Los textos de un proyecto: lo que se ha comprobado, lo que no y qué ha cambiado. */
 
-import type { Angles, Changes, Issue, ProjectScene, ProjectStage, Review, WireLine } from './types.ts'
+import type { Angles, Buy, Changes, Issue, Need, ProjectScene, ProjectStage, Review, ShoppingList, WireLine } from './types.ts'
 
 /** Lo que quiere decir que una etapa haya salido sin errores. */
 export function done(stage: ProjectStage, scene: ProjectScene | null): string {
   if (stage === 'coherence') return 'The plan does not contradict itself'
   if (stage === 'wiring') return 'The wires join the right pins, and none is known to be too short'
   if (stage === 'power') return 'The supply, connectors and wires carry the working current'
+  if (stage === 'shopping') return 'What to buy is counted from the plan'
   if (stage !== 'assembly') return PENDING[stage]
   const moves = scene?.joints.some((joint) => joint.turns)
   return moves ? 'Nothing takes the same place, and every joint makes its full travel' : 'Nothing takes the same place'
@@ -76,10 +77,23 @@ export function when(created: string): string {
   return Number.isNaN(date.getTime()) ? '' : WHEN.format(date)
 }
 
-export type View = 'mounted' | 'wiring'
+export type View = 'mounted' | 'wiring' | 'shopping'
+
+export interface Ready {
+  drawn: boolean
+  wired: boolean
+  listed: boolean
+}
+
+/** Las vistas que hay para un proyecto. Sin nada más que enseñar, queda la mesa vacía. */
+export function views({ drawn, wired, listed }: Ready): View[] {
+  const there: View[] = [...(wired ? ['wiring' as const] : []), ...(listed ? ['shopping' as const] : [])]
+  return drawn || there.length === 0 ? ['mounted', ...there] : there
+}
 
 /** Dónde se ve mejor un aviso. Uno con postura se entiende en los dos sitios: no se cambia. */
-export function viewFor(issue: Issue, now: View, wired: boolean): View {
+export function viewFor(issue: Issue, now: View, wired: boolean, listed: boolean): View {
+  if (issue.stage === 'shopping') return listed ? 'shopping' : now
   if (issue.stage !== 'wiring' && issue.stage !== 'power') return 'mounted'
   if (!wired || Object.keys(issue.angles).length > 0) return now
   return 'wiring'
@@ -94,4 +108,34 @@ export function litWires(names: string[], wires: WireLine[]): Set<string> {
 
 export function wireDetails({ colour, awg, length }: WireLine): string {
   return `${colour || 'Any colour'}, ${awg} AWG, ${Math.round(length)} mm`
+}
+
+export function money(amount: string, currency: string): string {
+  return new Intl.NumberFormat('en-GB', { style: 'currency', currency }).format(Number(amount))
+}
+
+export function quantity(amount: number, unit: Need['unit']): string {
+  if (unit === 'piece') return String(amount)
+  return `${new Intl.NumberFormat('en-GB', { maximumFractionDigits: unit === 'm' ? 2 : 0 }).format(amount)} ${unit}`
+}
+
+/** «3 × €14.50», o solo el precio si es uno. */
+export function order({ packs, price, currency }: Buy): string {
+  return packs === 1 ? money(price, currency) : `${packs} × ${money(price, currency)}`
+}
+
+const DAY = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
+
+export function seenOn({ seen }: Buy): string {
+  return DAY.format(new Date(seen))
+}
+
+/** La lista partida como se usa: qué pedir, qué buscar aún y qué no hace falta comprar. */
+export function shelves({ needs, buys }: ShoppingList) {
+  return {
+    order: buys.filter((buy) => buy.packs > 0),
+    spare: buys.filter((buy) => buy.packs === 0),
+    find: needs.filter((need) => need.missing > 0),
+    have: needs.filter((need) => need.owned > 0 && need.missing === 0 && need.owned >= need.amount),
+  }
 }

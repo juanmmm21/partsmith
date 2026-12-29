@@ -4,9 +4,9 @@ import { type Picked, ProjectInspector } from './components/ProjectInspector.tsx
 import { ProjectShelf } from './components/ProjectShelf.tsx'
 import { type Highlight, type Pose, ProjectStage } from './components/ProjectStage.tsx'
 import { Sections } from './components/Sections.tsx'
-import { startAngles, type View, viewFor } from './project.ts'
+import { startAngles, type View, viewFor, views } from './project.ts'
 import { projectLink } from './route.ts'
-import type { Issue, ProjectDetail, ProjectLine, ProjectScene, Review, Wiring } from './types.ts'
+import type { Issue, ProjectDetail, ProjectLine, ProjectScene, Review, ShoppingList, Wiring } from './types.ts'
 
 const words = (error: unknown) => (error instanceof Error ? error.message : 'Something went wrong.')
 const NOTHING: Highlight = { names: [], tone: 'focus' }
@@ -30,6 +30,7 @@ export function Projects({ project: wanted, version }: Props) {
   const [picked, setPicked] = useState<Picked>(null)
   const [view, setView] = useState<View>('mounted')
   const [wiring, setWiring] = useState<Wiring | null>(null)
+  const [list, setList] = useState<ShoppingList | null>(null)
   const [again, setAgain] = useState(0)
 
   const refresh = useCallback(async () => {
@@ -68,15 +69,18 @@ export function Projects({ project: wanted, version }: Props) {
         (result) => unless(() => setReview(result)),
         (error: unknown) => unless(() => setProblem(words(error))),
       )
-      const [drawn, wires] = await Promise.all([
+      const [drawn, wires, needed] = await Promise.all([
         detail.drawable ? api.getScene(wanted, detail.version, signal) : null,
         detail.wired ? api.getWiring(wanted, detail.version, signal) : null,
+        detail.listed ? api.getShopping(wanted, detail.version, signal) : null,
       ])
       unless(() => {
         setScene(drawn)
         setWiring(wires)
-        // Sin cables no hay esquema que mirar, y sin cuerpos es lo único que se puede ver.
-        setView((last) => (!wires ? 'mounted' : drawn ? last : 'wiring'))
+        setList(needed)
+        // Otro proyecto puede no tener la vista en la que se estaba.
+        const there = views({ drawn: detail.drawable, wired: wires !== null, listed: needed !== null })
+        setView((last) => (there.includes(last) ? last : (there[0] ?? 'mounted')))
         setPose({ angles: drawn ? startAngles(drawn) : {}, smooth: false })
         setLoading(false)
       })
@@ -126,7 +130,7 @@ export function Projects({ project: wanted, version }: Props) {
     setPicked(next)
     const issue = next && 'issue' in next ? review?.issues[next.issue] : undefined
     const angles = issue?.angles
-    if (issue) setView((now) => viewFor(issue, now, wiring !== null))
+    if (issue) setView((now) => viewFor(issue, now, wiring !== null, list !== null))
     // El aviso solo nombra las articulaciones que importan: las demás, en su sitio.
     if (scene && angles && Object.keys(angles).length > 0) {
       setPose({ angles: { ...startAngles(scene), ...angles }, smooth: true })
@@ -189,6 +193,7 @@ export function Projects({ project: wanted, version }: Props) {
               highlight={highlight}
               view={view}
               wiring={wiring}
+              list={list}
               onView={setView}
               onPick={(name) => pick(name === null || (picked && 'name' in picked && picked.name === name) ? null : { name })}
             />
@@ -218,6 +223,7 @@ export function Projects({ project: wanted, version }: Props) {
           review={review}
           view={view}
           wiring={wiring}
+          listed={list !== null}
           angles={pose.angles}
           picked={picked}
           problem={problem}

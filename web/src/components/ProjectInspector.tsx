@@ -14,6 +14,7 @@ interface Props {
   review: Review | null
   view: View
   wiring: Wiring | null
+  listed: boolean
   angles: Angles
   picked: Picked
   problem: string | null
@@ -29,7 +30,7 @@ interface Props {
 const RECENT = 5
 
 export function ProjectInspector(props: Props) {
-  const { project, scene, review, view, wiring, angles, picked, problem, working } = props
+  const { project, scene, review, view, wiring, listed, angles, picked, problem, working } = props
   const [asking, setAsking] = useState(false)
   const [all, setAll] = useState(false)
   useEffect(() => {
@@ -63,7 +64,7 @@ export function ProjectInspector(props: Props) {
       <section aria-busy={!review}>
         <h2>Checks</h2>
         {review ? (
-          <Checks review={review} scene={scene} wiring={wiring} picked={picked} onPick={props.onPick} />
+          <Checks review={review} scene={scene} wiring={wiring} listed={listed} picked={picked} onPick={props.onPick} />
         ) : (
           !problem && <p className="hint">Moving every joint to look for collisions…</p>
         )}
@@ -179,14 +180,24 @@ interface Picking {
   onPick: (picked: Picked) => void
 }
 
-function Checks({ review, scene, wiring, picked, onPick }: Picking & { review: Review; wiring: Wiring | null }) {
+interface ChecksProps extends Picking {
+  review: Review
+  wiring: Wiring | null
+  listed: boolean
+}
+
+function Checks({ review, scene, wiring, listed, picked, onPick }: ChecksProps) {
   const { serious, notes } = sorted(review.issues)
   const failed = new Set(review.issues.filter((issue) => issue.severity === 'error').map((issue) => issue.stage))
   const row = ({ issue, index }: { issue: Issue; index: number }) => (
     <IssueRow
       key={index}
       issue={issue}
-      visible={(scene !== null && isDrawn(issue, scene)) || (wiring !== null && isWired(issue, wiring))}
+      visible={
+        issue.stage === 'shopping'
+          ? listed
+          : (scene !== null && isDrawn(issue, scene)) || (wiring !== null && isWired(issue, wiring))
+      }
       picked={picked !== null && 'issue' in picked && picked.issue === index}
       onPick={(on) => onPick(on ? { issue: index } : null)}
     />

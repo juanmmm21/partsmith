@@ -119,6 +119,8 @@ export interface ProjectDetail extends ProjectLine {
   note: string
   /** Hay un esquema de cables que enseñar. */
   wired: boolean
+  /** Se puede contar lo que hay que comprar. */
+  listed: boolean
   changes: Changes | null
   versions: VersionLine[]
 }
@@ -200,4 +202,38 @@ export interface Wiring {
   width: number
   wires: WireLine[]
   unwired: string[]
+}
+
+export interface Need {
+  id: string
+  title: string
+  kind: 'component' | 'plug' | 'screw' | 'wire' | 'filament' | 'tool'
+  amount: number
+  unit: 'piece' | 'm' | 'g'
+  uses: string[]
+  owned: number
+  missing: number
+}
+
+export interface Buy {
+  item: string
+  shop: string
+  url: string
+  /** Con cero, es la alternativa a otra oferta. */
+  packs: number
+  /** El dinero viaja como texto, sin pasar por coma flotante. */
+  price: string
+  currency: string
+  cost: string
+  covers: string[]
+  seen: string
+  old: boolean
+}
+
+export interface ShoppingList {
+  needs: Need[]
+  buys: Buy[]
+  totals: { currency: string; cost: string }[]
+  complete: boolean
+  left_out: string[]
 }

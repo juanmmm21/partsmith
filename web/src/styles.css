@@ -1122,6 +1122,76 @@ a.version {
   fill: var(--on-pink);
 }
 
+.shopping {
+  flex: 1;
+  width: 100%;
+  max-width: 42rem;
+  min-height: 0;
+  margin: 1.25rem auto 0;
+  padding: 0 0.75rem 1.5rem;
+  overflow: auto;
+  mask: linear-gradient(#000 calc(100% - 1.5rem), #0000);
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--strong-line) transparent;
+}
+
+.shopping section {
+  margin-bottom: 1.75rem;
+}
+
+.shopping h2 {
+  margin-bottom: 0.25rem;
+}
+
+.shopping li + li {
+  border-top: 1px solid var(--line);
+}
+
+.shopping li > * {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1.25rem;
+  padding: 0.625rem 0;
+  color: inherit;
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+
+.shopping strong {
+  font-weight: 500;
+}
+
+.shopping a strong {
+  text-decoration: underline;
+  text-decoration-color: var(--strong-line);
+  text-underline-offset: 0.25em;
+}
+
+.shopping small {
+  display: block;
+  color: var(--quiet);
+  font-size: 0.8125rem;
+  line-height: 1.35;
+}
+
+.shopping em {
+  color: var(--pink-ink);
+  font-style: normal;
+  white-space: nowrap;
+}
+
+.amount {
+  flex: none;
+  font-weight: 500;
+  text-align: right;
+}
+
+.amount small {
+  font-weight: 400;
+}
+
 .contents .finding.wire-line {
   display: grid;
 }
@@ -1277,6 +1347,10 @@ li[data-picked='true'] .finding[aria-pressed='true'] {
 }
 
 @media (hover: hover) {
+  .shopping a:hover strong {
+    text-decoration-color: currentColor;
+  }
+
   .version:not([aria-current]):hover {
     background: var(--sunk);
   }
@@ -1345,6 +1419,13 @@ li[data-picked='true'] .finding[aria-pressed='true'] {
 
   .sheet svg {
     width: clamp(var(--natural), 100%, var(--natural) * 1.2);
+  }
+
+  .shopping {
+    flex: none;
+    padding: 0;
+    overflow: visible;
+    mask: none;
   }
 
   .inspector {

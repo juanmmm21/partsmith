@@ -1,9 +1,25 @@
 import { Vector3 } from 'three'
 import { expect, test } from 'vitest'
-import { PENDING, done, changeLines, litWires, named, projectVerdict, sorted, viewFor, when, wireDetails } from './project.ts'
+import {
+  PENDING,
+  changeLines,
+  done,
+  litWires,
+  named,
+  order,
+  projectVerdict,
+  quantity,
+  seenOn,
+  shelves,
+  sorted,
+  viewFor,
+  views,
+  when,
+  wireDetails,
+} from './project.ts'
 import { Rig } from './rig.ts'
 import { projectLink, readRoute } from './route.ts'
-import type { Issue, ProjectScene, Review, WireLine } from './types.ts'
+import type { Buy, Issue, Need, ProjectScene, Review, ShoppingList, WireLine } from './types.ts'
 
 const HERE = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
 const box = (name: string, pose = HERE) => ({
@@ -86,7 +102,7 @@ test('the verdict never says more than what was checked', () => {
 })
 
 test('a stage that went well says so, and not that it is pending', () => {
-  for (const stage of ['coherence', 'assembly', 'wiring', 'power'] as const) expect(done(stage, null)).not.toBe(PENDING[stage])
+  for (const stage of ['coherence', 'assembly', 'wiring', 'power', 'shopping'] as const) expect(done(stage, null)).not.toBe(PENDING[stage])
 })
 
 test('issues keep their number when they are put in order', () => {
@@ -123,11 +139,35 @@ test('an issue lights the wires it names, or those of its components', () => {
   expect(wireDetails(wires[0]!)).toBe('Any colour, 22 AWG, 150 mm')
 })
 
+test('a project shows the views it has', () => {
+  expect(views({ drawn: true, wired: true, listed: true })).toEqual(['mounted', 'wiring', 'shopping'])
+  expect(views({ drawn: false, wired: false, listed: true })).toEqual(['shopping'])
+  expect(views({ drawn: false, wired: false, listed: false })).toEqual(['mounted'])
+  expect(viewFor({ stage: 'shopping', angles: {} } as Issue, 'wiring', true, true)).toBe('shopping')
+  expect(viewFor({ stage: 'shopping', angles: {} } as Issue, 'wiring', true, false)).toBe('wiring')
+})
+
+test('the shopping list is split by what is left to do', () => {
+  const need = (id: string, amount: number, owned: number, missing: number) => ({ id, amount, owned, missing }) as Need
+  const buy = (item: string, packs: number) => ({ item, packs, price: '14.50', currency: 'EUR', seen: '2026-12-28' }) as Buy
+  const list = {
+    needs: [need('a', 5, 2, 0), need('b', 1, 1, 0), need('c', 3, 1, 2)],
+    buys: [buy('x', 3), buy('y', 0)],
+  } as ShoppingList
+  const { order: toOrder, spare, find, have } = shelves(list)
+  expect([toOrder, spare].map((buys) => buys.map(({ item }) => item))).toEqual([['x'], ['y']])
+  expect([find, have].map((needs) => needs.map(({ id }) => id))).toEqual([['c'], ['b']])
+  expect(order(buy('x', 3))).toBe('3 × €14.50')
+  expect(order(buy('x', 1))).toBe('€14.50')
+  expect(seenOn(buy('x', 1))).toBe('28 Dec 2026')
+  expect([quantity(20, 'piece'), quantity(1.149, 'm'), quantity(84.6, 'g')]).toEqual(['20', '1.15 m', '85 g'])
+})
+
 test('an issue opens the view where it can be seen', () => {
   const issue = (stage: Issue['stage'], angles = {}): Issue => ({ stage, severity: 'error', message: '', about: [], angles })
-  expect(viewFor(issue('power'), 'mounted', true)).toBe('wiring')
-  expect(viewFor(issue('power'), 'mounted', false)).toBe('mounted')
-  expect(viewFor(issue('assembly'), 'wiring', true)).toBe('mounted')
-  expect(viewFor(issue('wiring', { pan: 90 }), 'mounted', true)).toBe('mounted')
-  expect(viewFor(issue('wiring', { pan: 90 }), 'wiring', true)).toBe('wiring')
+  expect(viewFor(issue('power'), 'mounted', true, true)).toBe('wiring')
+  expect(viewFor(issue('power'), 'mounted', false, true)).toBe('mounted')
+  expect(viewFor(issue('assembly'), 'wiring', true, true)).toBe('mounted')
+  expect(viewFor(issue('wiring', { pan: 90 }), 'mounted', true, true)).toBe('mounted')
+  expect(viewFor(issue('wiring', { pan: 90 }), 'wiring', true, true)).toBe('wiring')
 })
