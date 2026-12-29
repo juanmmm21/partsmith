@@ -175,9 +175,11 @@ The shopping list is counted from the project: components, screws with their nut
 
 The assembly steps are written by your assistant and checked by partsmith: nothing goes in before what holds it, each component has a straight way in past what is already there, and the screwdriver reaches the screws. Each step gets a drawing with the new things dark and the rest faded, its screws and its numbered wires. Before you plug anything in, there is a list of what to measure with a multimeter, worked out from the wiring. What it does not see is a component that has to be tilted or turned on its way in, whether your fingers fit, and where the cables go meanwhile.
 
-Loads and firmware can be written down, but partsmith does not verify them, and says so in every answer.
+If something moves with motors, partsmith weighs what hangs from each joint: the parts as they were measured, the components by their datasheets and the load you want to lift. It looks for the pose where that weight costs the motor most and compares it with what the motor can keep up, not with the figure it only reaches for a moment. Only weight standing still is counted, so speed, friction and pushes are not.
 
-The **Projects** section of the web page shows the result: everything mounted, a slider for each joint, the checks and the versions. Bought components are drawn dark, and the room kept for a part that does not exist yet is see-through. Choosing a collision puts the project in the pose where it happens. **Wiring** changes to the diagram, where choosing a problem lights up the wires it is about, and which can be saved as an SVG to print. **Shopping** is the list with its links and its total, and **Steps** is how to put it together. From there you can go back to an earlier version; for any other change, ask your assistant.
+Firmware can be written down, but partsmith does not verify it, and says so in every answer.
+
+The **Projects** section of the web page shows the result: everything mounted, a slider for each joint with what its motor carries, the checks and the versions. Bought components are drawn dark, and the room kept for a part that does not exist yet is see-through. Choosing a collision puts the project in the pose where it happens. **Wiring** changes to the diagram, where choosing a problem lights up the wires it is about, and which can be saved as an SVG to print. **Shopping** is the list with its links and its total, and **Steps** is how to put it together. From there you can go back to an earlier version; for any other change, ask your assistant.
 
 ![A camera that turns, with its joint moved 35 degrees, the checks it passed and what nobody has checked](docs/screenshots/project-light.png)
 
