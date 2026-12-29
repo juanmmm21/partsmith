@@ -99,10 +99,10 @@ If the sandbox is not available, partsmith refuses to run scripts and only the r
 
 ## Install
 
-Linux on x86-64 or arm64, Python 3.12 or later, Node 22 or later to build the web page, and bubblewrap.
+Linux on x86-64 or arm64, Python 3.12 or later, Node 22 or later to build the web page, and bubblewrap. To try Arduino sketches, also g++.
 
 ```bash
-sudo apt install bubblewrap        # or your distribution's package
+sudo apt install bubblewrap g++    # or your distribution's package
 
 git clone https://github.com/juanmmm21/partsmith.git && cd partsmith
 (cd web && npm ci && npm run build)
@@ -177,9 +177,9 @@ The assembly steps are written by your assistant and checked by partsmith: nothi
 
 If something moves with motors, partsmith weighs what hangs from each joint: the parts as they were measured, the components by their datasheets and the load you want to lift. It looks for the pose where that weight costs the motor most and compares it with what the motor can keep up, not with the figure it only reaches for a moment. Only weight standing still is counted, so speed, friction and pushes are not.
 
-Firmware can be written down, but partsmith does not verify it, and says so in every answer.
+If there is a board to program, partsmith gives the program its pins and the travel of each joint in a file made from the wiring, so that moving a wire never means hunting for a number. Then it runs the program in the sandbox, on a simulated board where time does not have to be waited for, and watches it: which pins it drives, the angle it takes each joint to and whether it sends the machine to a pose where it hits itself. It works with Arduino sketches, the ESP32 included, and with MicroPython. The person's part, such as visiting its page or pressing a button, is written down in the project. What does not happen in that test is not checked, and neither are the real libraries, the radio or the timing.
 
-The **Projects** section of the web page shows the result: everything mounted, a slider for each joint with what its motor carries, the checks and the versions. Bought components are drawn dark, and the room kept for a part that does not exist yet is see-through. Choosing a collision puts the project in the pose where it happens. **Wiring** changes to the diagram, where choosing a problem lights up the wires it is about, and which can be saved as an SVG to print. **Shopping** is the list with its links and its total, and **Steps** is how to put it together. From there you can go back to an earlier version; for any other change, ask your assistant.
+The **Projects** section of the web page shows the result: everything mounted, a slider for each joint with what its motor carries, the checks and the versions. Bought components are drawn dark, and the room kept for a part that does not exist yet is see-through. Choosing a collision puts the project in the pose where it happens. **Wiring** changes to the diagram, where choosing a problem lights up the wires it is about, and which can be saved as an SVG to print. **Shopping** is the list with its links and its total, and **Steps** is how to put it together. The files for the board are there to download. From there you can go back to an earlier version; for any other change, ask your assistant.
 
 ![A camera that turns, with its joint moved 35 degrees, the checks it passed and what nobody has checked](docs/screenshots/project-light.png)
 
@@ -202,6 +202,7 @@ The **Projects** section of the web page shows the result: everything mounted, a
 | `partsmith_project_shopping` | What to buy, how many of each, the total and what is still missing |
 | `partsmith_project_manual` | How to put it together, step by step, and what to measure before plugging it in |
 | `partsmith_project_step` | The drawing of one step |
+| `partsmith_project_firmware` | The files for the board, and what the program did when it was tried |
 | `partsmith_project_delete` | Delete a project and all its versions |
 
 ### Command line
@@ -272,7 +273,7 @@ In your user data folder, `~/.local/share/partsmith` on most systems, or whereve
 src/partsmith/
   contract.py       reads PARAMS without running the script
   sandbox.py        the bubblewrap box
-  stages/           what runs inside it: build, then inspect
+  stages/           what runs inside it: build, inspect, and the programs for boards
   inspection.py     the checks, with mesh.py, overhangs.py, screws.py and cables.py
   render.py         the preview image
   catalog.py        components and screws, with their sources
@@ -282,6 +283,7 @@ src/partsmith/
   store.py          parts on disk
   guide.py          the instructions given to the AI
   project/          whole projects: the document, its versions and its checks
+  arduino/          the simulated Arduino that sketches are compiled against
   designer.py       ask, build, correct
   providers.py      Claude, OpenAI-compatible and local models
   api.py  mcp.py  __main__.py
