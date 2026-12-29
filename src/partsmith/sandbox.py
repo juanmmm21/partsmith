@@ -19,7 +19,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import IO, Literal
@@ -27,9 +27,11 @@ from typing import IO, Literal
 import partsmith
 from partsmith.errors import SandboxError
 
-Stage = Literal["build", "inspect"]
+Stage = Literal["build", "inspect", "micropython"]
 
 _STDERR_TAIL = 4000
+#: Dónde escribe una herramienta su respuesta.
+OUTPUT = "/proc/self/fd/1"
 
 
 @dataclass(frozen=True, slots=True)
@@ -74,6 +76,52 @@ def run(stage: Stage, request: bytes, *, trusted: bool, limits: Limits | None = 
         return _drive(
             [tool, *flags, "--", *program], request, limits, descriptors=(rules.fileno(),)
         )
+
+
+def run_tool(
+    program: Sequence[str], files: Mapping[str, bytes], limits: Limits | None = None
+) -> tuple[int, bytes, str]:
+    """Una herramienta del sistema, o un programa ajeno ya compilado, sola en la caja.
+
+    `files` aparece en su `/tmp`, y lo que escriba en `OUTPUT` es la respuesta: un fichero sin
+    nombre y no una tubería, porque los enlazadores escriben a saltos. Devuelve también su código de
+    salida y sus quejas, porque que no compile es una respuesta y no un fallo de la caja.
+    """
+    limits = limits or Limits()
+    if not available():
+        raise SandboxError("this needs the sandbox and it is not available: install bubblewrap")
+    most = str(limits.output_mb * 1024 * 1024)
+    with contextlib.ExitStack() as stack:
+        rules = stack.enter_context(_seccomp_file())
+        output, errors = (stack.enter_context(tempfile.TemporaryFile()) for _ in range(2))
+        flags, descriptors = _isolation(limits), [rules.fileno()]
+        for name, content in files.items():
+            file = stack.enter_context(tempfile.TemporaryFile())
+            file.write(content)
+            file.seek(0)
+            descriptors.append(file.fileno())
+            flags += ["--perms", "0555", "--file", str(file.fileno()), f"/tmp/{name}"]
+        command = [bubblewrap() or "bwrap", *flags, "--seccomp", str(rules.fileno()), "--"]
+        command += [_python(), "-I", "-m", "partsmith.stages.tool", most, *program]
+        try:
+            code = subprocess.run(
+                command,
+                stdin=subprocess.DEVNULL,
+                stdout=output,
+                stderr=errors,
+                env={},
+                pass_fds=descriptors,
+                start_new_session=True,
+                timeout=limits.seconds,
+                check=False,
+            ).returncode
+        except subprocess.TimeoutExpired:
+            raise SandboxError(f"it took longer than {limits.seconds:g} s") from None
+        except OSError as error:
+            raise SandboxError(f"the sandbox did not start: {error}") from error
+        output.seek(0)
+        errors.seek(0)
+        return code, output.read(), errors.read(1 << 16).decode(errors="replace")
 
 
 def _python() -> str:
