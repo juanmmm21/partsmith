@@ -13,7 +13,7 @@ import uuid
 from datetime import UTC, datetime
 from pathlib import Path
 
-from pydantic import Field, ValidationError
+from pydantic import BaseModel, Field, ValidationError
 
 from partsmith.errors import NotFoundError, ProjectError
 from partsmith.models import Model
@@ -30,6 +30,14 @@ class SavedProject(Model):
     #: Qué se cambió y por qué, con las palabras de quien lo cambia.
     note: str = Field(default="", max_length=400)
     project: Project
+
+
+class VersionLine(BaseModel):
+    """Una línea del historial. No lee el documento: con muchas versiones tardaría."""
+
+    version: int
+    created: str
+    note: str = ""
 
 
 class ProjectStore:
@@ -93,6 +101,17 @@ class ProjectStore:
             return []
         names = (_VERSION.fullmatch(path.name) for path in folder.iterdir())
         return sorted(int(name[1]) for name in names if name)
+
+    def history(self, identifier: str) -> tuple[VersionLine, ...]:
+        """Todas las versiones, primero la última. Un fichero estropeado no sale."""
+        lines: list[VersionLine] = []
+        for version in reversed(self.versions(identifier)):
+            try:
+                text = _file(self.folder / identifier, version).read_text(encoding="utf-8")
+                lines.append(VersionLine.model_validate_json(text))
+            except (FileNotFoundError, ValidationError):
+                continue
+        return tuple(lines)
 
     def list(self) -> list[SavedProject]:
         """La última versión de cada uno, primero lo más reciente. Lo ilegible no se lista."""

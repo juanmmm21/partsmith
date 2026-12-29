@@ -11,11 +11,12 @@ from typing import Any
 
 from pydantic import ValidationError
 
-from partsmith.errors import ProjectError
+from partsmith.errors import NotFoundError, ProjectError
 from partsmith.models import Model, Severity
 from partsmith.project.assembly import assemble, posed, stored_meshes
 from partsmith.project.coherence import check_coherence
 from partsmith.project.models import Issue, Project, Stage
+from partsmith.project.scene import Scene, scene
 from partsmith.project.stages import outdated
 from partsmith.project.store import ProjectStore, SavedProject
 from partsmith.store import Store
@@ -86,13 +87,17 @@ class Planner:
     ) -> Planned:
         before = self.store.get(identifier)
         document = edited(before.project, put or {}, remove or {})
-        return self._follow(before, read_project(document), note)
+        return self._reviewed(before, self._add(before, read_project(document), note))
 
     def restore(self, identifier: str, version: int) -> Planned:
         """Vuelve a una versión anterior añadiendo una nueva: también se puede deshacer."""
+        saved = self.back_to(identifier, version)
+        return self._reviewed(self.store.get(identifier, saved.version - 1), saved)
+
+    def back_to(self, identifier: str, version: int) -> SavedProject:
+        """`restore` sin la revisión, para quien la pide aparte."""
         old = self.store.get(identifier, version)
-        note = f"back to version {version}"
-        return self._follow(self.store.get(identifier), old.project, note)
+        return self._add(self.store.get(identifier), old.project, f"back to version {version}")
 
     def review(self, project: Project) -> Review:
         issues = tuple(check_coherence(project))
@@ -112,24 +117,43 @@ class Planner:
             reach_mm=None if reach is None else round(reach, 1),
         )
 
-    def preview(self, identifier: str, angles: Mapping[str, float] | None = None) -> bytes:
+    def preview(
+        self,
+        identifier: str,
+        angles: Mapping[str, float] | None = None,
+        version: int | None = None,
+    ) -> bytes:
         """El dibujo de todo montado, con las articulaciones donde se pida."""
         from partsmith.render import render_png
 
-        project = self.store.get(identifier).project
+        project = self.store.get(identifier, version).project
         # La letra que trae Pillow no tiene el signo de grado.
         caption = ", ".join(f"{name} {angle:g} deg" for name, angle in (angles or {}).items())
         mesh = posed(project, stored_meshes(self._parts), angles or {})
         return render_png(mesh, caption=caption)
 
-    def _follow(self, before: SavedProject, project: Project, note: str) -> Planned:
+    def scene(self, identifier: str, version: int | None = None) -> Scene:
+        """Lo mismo que `preview`, para que lo dibuje y lo mueva otro."""
+        return scene(self.store.get(identifier, version).project, self._parts)
+
+    def changes(self, saved: SavedProject) -> Changes | None:
+        """Lo que cambió esa versión. `None` en la primera, o si la anterior no se puede leer."""
+        try:
+            before = self.store.get(saved.id, saved.version - 1)
+        except (NotFoundError, ProjectError):
+            return None
+        return difference(before.project, saved.project)
+
+    def _add(self, before: SavedProject, project: Project, note: str) -> SavedProject:
         if project == before.project:
             raise ProjectError("that changes nothing: the project already says so")
-        saved = self.store.add_version(before, project, note)
+        return self.store.add_version(before, project, note)
+
+    def _reviewed(self, before: SavedProject, saved: SavedProject) -> Planned:
         return Planned(
             saved=saved,
-            review=self.review(project),
-            changes=difference(before.project, project),
+            review=self.review(saved.project),
+            changes=difference(before.project, saved.project),
         )
 
 
