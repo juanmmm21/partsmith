@@ -171,13 +171,17 @@ Cables need a way out. partsmith knows what each wire measures with its insulati
 
 How tightly a component fits depends on the printer. Before a long print, partsmith can make a small part with the seat of one component three times, leaving 0.2, 0.3 and 0.4 mm on each side, with the holes of its screws and slots for its plugs. Marks on the edge tell them apart. You try the real component, say which one fits, and from then on the project uses that figure for that component.
 
-Loads, firmware, shopping and assembly steps can be written down, but partsmith does not verify them, and says so in every answer.
+The shopping list is counted from the project: components, screws with their nuts and hex keys, metres of each wire, grams of filament and the tools of each step. Your assistant looks for where to buy them and writes down the shop, the price and the day it saw it, because partsmith does not go online. From that it says how many packs to order, what they cost, what nobody has found yet, which prices are more than 30 days old, and what the total leaves out, such as shipping. What you already have is taken off, and a budget can be a goal.
 
-The **Projects** section of the web page shows the result: everything mounted, a slider for each joint, the checks and the versions. Bought components are drawn dark, and the room kept for a part that does not exist yet is see-through. Choosing a collision puts the project in the pose where it happens. **Wiring** changes to the diagram, where choosing a problem lights up the wires it is about, and which can be saved as an SVG to print. From there you can go back to an earlier version; for any other change, ask your assistant.
+Loads, firmware and assembly steps can be written down, but partsmith does not verify them, and says so in every answer.
+
+The **Projects** section of the web page shows the result: everything mounted, a slider for each joint, the checks and the versions. Bought components are drawn dark, and the room kept for a part that does not exist yet is see-through. Choosing a collision puts the project in the pose where it happens. **Wiring** changes to the diagram, where choosing a problem lights up the wires it is about, and which can be saved as an SVG to print. **Shopping** is the list with its links and its total. From there you can go back to an earlier version; for any other change, ask your assistant.
 
 ![A camera that turns, with its joint moved 35 degrees, the checks it passed and what nobody has checked](docs/screenshots/project-light.png)
 
 ![The wiring diagram of a robot arm with 17 numbered wires, and the ones a warning is about lit up](docs/screenshots/project-wiring.png)
+
+![The shopping list of a robot arm: what to order from each shop, the total so far and two wires still to find](docs/screenshots/project-shopping.png)
 
 | Tool | What it does |
 | --- | --- |
@@ -189,6 +193,7 @@ The **Projects** section of the web page shows the result: everything mounted, a
 | `partsmith_project_restore` | Go back to an earlier version |
 | `partsmith_project_preview` | A drawing of everything mounted, with the joints where you want them |
 | `partsmith_project_wiring` | The wiring diagram, with the list of wires |
+| `partsmith_project_shopping` | What to buy, how many of each, the total and what is still missing |
 | `partsmith_project_delete` | Delete a project and all its versions |
 
 ### Command line
