@@ -27,4 +27,4 @@ The wiring stage of ADR 0003 has to say whether pins and voltages match. Looking
 
 - Voltage dividers and discrete transistors are not followed. A module that does the job, described as a component, is.
 - Isolated converters do not fit: their grounds would be taken as one.
-- Current, cable gauge and slack at the joints are still to be checked. The report says so about length.
+- Current and cable gauge are left to the next stage (ADR 0008). Slack at the joints is not checked yet, and the report says so.
