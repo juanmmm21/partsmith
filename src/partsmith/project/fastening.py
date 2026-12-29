@@ -24,7 +24,7 @@ def check_fastening(project: Project) -> list[Issue]:
         for fastener in body.fasteners
         for issue in _check(project, body, fastener)
     ]
-    return [*found, *_forgotten(project)]
+    return [*found, *_forgotten(project), *_unfastened(project)]
 
 
 def _check(project: Project, body: Body, fastener: Fastener) -> Iterator[Issue]:
@@ -81,6 +81,31 @@ def _forgotten(project: Project) -> Iterator[Issue]:
     ]
     if loose:
         yield _issue(Severity.NOTE, f"nobody has said which screws hold: {', '.join(loose)}")
+
+
+def _unfastened(project: Project) -> Iterator[Issue]:
+    """Lo que se queda en su sitio solo por la forma de la pieza, que nadie comprueba."""
+    known = known_components(project)
+    components = {unit.id: known[unit.component] for unit in project.units}
+    screwed = {fastener.unit for body in project.bodies for fastener in body.fasteners}
+    joined = {fastener.joint for body in project.bodies for fastener in body.fasteners}
+    kept = [
+        f"{place.unit} in {body.id}"
+        for body in project.bodies
+        for place in body.holds
+        if not components[place.unit].holes and place.unit not in screwed
+    ]
+    kept += [
+        f"{joint.child} on {joint.parent}"
+        for joint in project.joints
+        if joint.kind == "fixed" and joint.id not in joined
+    ]
+    if kept:
+        yield _issue(
+            Severity.NOTE,
+            "no screw holds these, and whether the shape of their part keeps them in place is "
+            f"not checked: {', '.join(kept)}",
+        )
 
 
 def _issue(severity: Severity, message: str, *about: str) -> Issue:

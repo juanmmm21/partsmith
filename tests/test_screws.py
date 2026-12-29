@@ -362,12 +362,32 @@ def test_screws_that_are_not_for_that(
         document["units"].append({"id": "wide", "component": plate["id"], "purpose": "x"})
         document["bodies"][0]["holds"].append({"unit": "wide", "at": [0, 0, 60]})
     found = issues(with_screws(document, "case", fastener))
-    found = [one for one in found if "which screws hold" not in one[1]]
+    others = ("which screws hold", "no screw holds these")
+    found = [one for one in found if not any(says in one[1] for says in others)]
     if severity is None:
         assert found == []
     else:
         ((got, message),) = found
         assert (got, says in message) == (severity, True), message
+
+
+def test_what_only_the_shape_of_the_part_holds() -> None:
+    """Una tapa a presión o una placa en una ranura: nadie mira que no se caigan, y se dice."""
+    document = distance_meter()
+    document["bodies"].append(
+        {"id": "lid", "space": [{"kind": "box", "size": [60, 60, 2], "at": [0, 0, 90]}]}
+    )
+    lid = {"id": "closed", "parent": "case", "child": "lid", "kind": "fixed"}
+    document["joints"] = [lid]
+
+    def said() -> str:
+        found = issues(Project.model_validate(document))
+        return "".join(text for _, text in found if "no screw holds these" in text)
+
+    assert said().endswith("not checked: sonar in case, lid on case")
+    # Con tornillos puestos deja de contarse, sea un componente o la tapa.
+    document["bodies"][0]["fasteners"] = [screws(unit="sonar"), screws(joint="closed")]
+    assert said() == ""
 
 
 def test_screws_of_the_horn() -> None:
