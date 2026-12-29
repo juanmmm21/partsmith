@@ -71,11 +71,15 @@ Sizes: {screws}. Source: {screw_source}.
 the face that is screwed) and `.solid(clearance)`, its volume grown on every side, ready to cut.
 Every component is centred in XY with its lowest point at z = 0.
 
-Only in a part made for a body of a project (`from partsmith.kit import mounted, room`):
+Only in a part made for a body of a project (`from partsmith.kit import drill, mounted, room`):
 `mounted("unit-id").solid(clearance)` is the volume of a component where the project puts it, and
 `room()` the space reserved for the part. Both are in the frame of the body, turned as the part is
 printed. Draw there: the part is laid on the bed afterwards. No need to repeat them in `fits`.
 `mounted("unit-id")` also has `.component` and `.location`, a cq.Location.
+`drill("unit-id")`, or `drill("joint-id")` for the horn of its motor, is what to cut for the screws the
+project lists: their holes and the way in for the head and the screwdriver. Cut it last. The part has
+to be solid around the holes, long enough for the screw to grip. It takes the part to be below the
+component, in the frame of the component; if it is above, `drill("unit-id", above=True)`.
 
 {components}
 """

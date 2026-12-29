@@ -91,7 +91,8 @@
     {
       "id": "foot",
       "space": [{ "kind": "box", "at": [5.4, 0, 0], "size": [44, 30, 18] }],
-      "holds": [{ "unit": "pan-servo", "at": [5.4, 0, 2] }]
+      "holds": [{ "unit": "pan-servo", "at": [5.4, 0, 2] }],
+      "fasteners": [{ "screw": "M2", "length": 8, "count": 2, "into": "plastic", "unit": "pan-servo" }]
     },
     {
       "id": "head",

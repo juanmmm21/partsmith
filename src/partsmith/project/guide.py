@@ -33,12 +33,15 @@ with or without motors.
 4. **Mount it.** Each body is what moves together. Before a part exists, reserve its room with boxes
    and cylinders in `space`. Fix every error, then look at the preview.
 5. **Make the parts** one body at a time. First decide how it will be printed: `part_rotate` is the
-   turn that takes the printed part to its place in the body. Then read partsmith_project_brief,
-   which has the room, the components, the shafts and the cables in the frame your script draws in.
-   In the script, `mounted("unit-id")` and `room()` from partsmith.kit are already in that frame.
+   turn that takes the printed part to its place in the body. List its screws in `fasteners`, each
+   with the `unit` it holds, or the `joint` whose horn it goes to. Then read partsmith_project_brief,
+   which has the room, the components, the screws, the shafts and the cables in the frame your script
+   draws in. In the script, `mounted("unit-id")`, `room()` and `drill("unit-or-joint-id")` from
+   partsmith.kit are already in that frame.
    Call partsmith_make with `project_id` and `body_id`: the part is measured against what the body
    holds, where the project puts it, whatever the script says. Send its `put_in_project` as the
-   `put` of partsmith_project_change. If you move a component later, make the part again.
+   `put` of partsmith_project_change. If you move a component or change its screws later, make the
+   part again.
 6. **Wire it.** List in the datasheets every pin you use, with its voltages, and then one wire per
    conductor, including the supply and every ground. Nothing is checked until there is one wire.
    Give `max_ma` for the supply and each connector, and `peak_ma` for whatever takes current: the
@@ -70,6 +73,13 @@ Low voltage only, from a bought power supply. No mains wiring and no home-made l
 - Bodies form one tree with a single base. A `fixed` joint has no range and no actuator.
 - The motor of a joint is held by either body. Its `shaft` has to lie on the axis, and it has to
   touch the other body.
+- `into` is where the screw grips: `plastic` (straight into the part), an `insert` or a `nut` in the
+  part, or `component` when the thread is in the component. `length` is without the head.
+- The screws of a horn go in the body that is screwed to it, not in the one that carries the motor.
+  A horn can be put on at any angle: its holes are matched to the part turned as needed.
+- A hole of a component is plain unless it has a `thread`, with its `depth`. `z` is the height of the
+  face where the screw goes in (`mount_z` without it) and `side`, where that face looks. `horn` has
+  the holes that turn with the shaft. Horns that come loose in a bag differ: measure them.
 - Touching is fine. Overlapping is not, except a component inside the `space` of its own body.
 - `tip` is the point the machine works with. With `"measure": "reach"`, a goal is compared with the
   distance from the axis of `measured_from` to that point.

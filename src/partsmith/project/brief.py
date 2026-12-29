@@ -13,23 +13,27 @@ from typing import Any, Literal
 
 import numpy as np
 
-from partsmith.catalog import Box, Component
+from partsmith.catalog import SCREWS, Box, Component, ScrewName
 from partsmith.errors import ProjectError
 from partsmith.mesh import Floats
 from partsmith.models import (
-    HoleShape,
+    Into,
     Model,
     Mounted,
     Mounting,
     Part,
+    Screwing,
+    Seat,
     Severity,
     ShaftLine,
     Vec3,
+    hole_shape,
     shape_of,
 )
 from partsmith.project.coherence import check_coherence, known_components
 from partsmith.project.kinematics import Skeleton, moved, placement, unit_axis
-from partsmith.project.models import Body, End, Fastener, Issue, Project, Stage, Wire
+from partsmith.project.models import Body, End, Fastener, Issue, Joint, Project, Stage, Wire
+from partsmith.screws import drill, seats
 
 #: Lo que se puede apartar una pieza de donde se midió sin que haya que decirlo.
 SEAT_MM = 0.05
@@ -104,6 +108,25 @@ class Cable(Model):
     colour: str = ""
 
 
+class ScrewSet(Model):
+    """Unos tornillos de la pieza y lo que piden de ella. Sale de `Fastener` y del componente."""
+
+    #: La unidad, o la articulación si van al plato de su motor. Es lo que pide `drill()`.
+    holds: str
+    screw: ScrewName
+    length: float
+    count: int
+    into: Into
+    #: El agujero de la pieza, y lo que ocupan la cabeza y la tuerca.
+    hole_diameter: float
+    head_diameter: float
+    head_height: float
+    nut_width: float | None = None
+    nut_height: float | None = None
+    #: Los agujeros de lo que sujetan. Los de un plato pueden girar todos a la vez sobre su eje.
+    seats: tuple[Seat, ...] = ()
+
+
 class Brief(Model):
     """Todo en el sistema del script: el del cuerpo, girado como se va a imprimir la pieza."""
 
@@ -115,14 +138,15 @@ class Brief(Model):
     holds: tuple[HeldUnit, ...] = ()
     joints: tuple[JointSide, ...] = ()
     cables: tuple[Cable, ...] = ()
-    fasteners: tuple[Fastener, ...] = ()
+    screws: tuple[ScrewSet, ...] = ()
     not_checked: tuple[str, ...]
 
 
 NOT_CHECKED = (
     "whether each component can be slid into its place and out again",
     "whether there is a way through for the cables and their plugs",
-    "whether the screws listed for the body are the ones the part has holes for",
+    "whether the pocket of a nut stops it from turning, and any screw that does not say what it "
+    "holds",
     "whether the part is strong enough",
 )
 
@@ -140,7 +164,62 @@ def mounting_of(project: Project, body: str) -> Mounting:
             _mounted(place.unit, components[units[place.unit]], place.at, place.rotate)
             for place in chosen.holds
         ),
+        screws=tuple(
+            job
+            for fastener in chosen.fasteners
+            if (job := screwing(project, chosen, fastener)) is not None
+        ),
     )
+
+
+def screwing(project: Project, body: Body, fastener: Fastener) -> Screwing | None:
+    """Esos tornillos con los agujeros de lo que sujetan, o `None` si no han dicho qué es."""
+    components = known_components(project)
+    units = {unit.id: components[unit.component] for unit in project.units}
+    found: tuple[Seat, ...] = ()
+    shaft: ShaftLine | None = None
+    if fastener.unit is not None:
+        holds = fastener.unit
+        place = next(place for place in body.holds if place.unit == holds)
+        component = units[holds]
+        found = _seats(seats(component, component.holes), placement(place.at, place.rotate))
+    elif fastener.joint is not None:
+        holds = fastener.joint
+        joint = next(joint for joint in project.joints if joint.id == holds)
+        if joint.actuator is None:
+            return None
+        component, pose = units[joint.actuator], _motor_from(project, joint, body)
+        if component.shaft is not None and component.horn and pose is not None:
+            found = _seats(seats(component, component.horn), pose)
+            line = _line(component.shaft.at, component.shaft.axis, pose)
+            shaft = ShaftLine(at=line.at, axis=line.axis)
+    else:
+        return None
+    return Screwing(
+        holds=holds,
+        screw=fastener.screw,
+        length=fastener.length,
+        count=fastener.count,
+        into=fastener.into,
+        seats=found,
+        shaft=shaft,
+    )
+
+
+def _motor_from(project: Project, joint: Joint, body: Body) -> Floats | None:
+    """Dónde está el motor de una articulación, visto a 0° desde el cuerpo de su otro lado."""
+    for holder in project.bodies:
+        for place in holder.holds:
+            if place.unit == joint.actuator:
+                shift = np.array(joint.at) * (1 if holder.id == joint.child else -1)
+                pose = placement(place.at, place.rotate)
+                pose[:3, 3] += shift
+                return pose
+    return None
+
+
+def _seats(found: Iterable[Seat], pose: Floats) -> tuple[Seat, ...]:
+    return tuple(seat.model_copy(update=dict(_line(seat.at, seat.axis, pose))) for seat in found)
 
 
 def _body(project: Project, name: str) -> Body:
@@ -162,7 +241,7 @@ def _mounted(unit: str, component: Component, at: Vec3, rotate: Vec3) -> Mounted
         kind=component.kind,
         frame=component.frame,
         solids=tuple(shape_of(solid) for solid in component.solids),
-        holes=tuple(HoleShape(x=h.x, y=h.y, diameter=h.diameter) for h in component.holes),
+        holes=tuple(hole_shape(hole) for hole in component.holes),
         mount_z=component.mount_z,
         shaft=None if shaft is None else ShaftLine(at=shaft.at, axis=shaft.axis),
         source=component.source,
@@ -182,7 +261,7 @@ def brief(project: Project, body: str) -> Brief:
         holds=_holds(project, chosen),
         joints=_joints(project, chosen),
         cables=_cables(project, chosen),
-        fasteners=chosen.fasteners,
+        screws=_screws(project, chosen),
         not_checked=NOT_CHECKED,
     )
 
@@ -268,6 +347,25 @@ def _holds(project: Project, body: Body) -> tuple[HeldUnit, ...]:
             )
         )
     return tuple(held)
+
+
+def _screws(project: Project, body: Body) -> tuple[ScrewSet, ...]:
+    sets: list[ScrewSet] = []
+    for job in mounting_of(project, body.id).screws:
+        size = SCREWS[job.screw]
+        nut = job.into == "nut"
+        sets.append(
+            ScrewSet(
+                **job.model_dump(include={"holds", "screw", "length", "count", "into"}),
+                hole_diameter=drill(size, job.into),
+                head_diameter=size.head_diameter,
+                head_height=size.head_height,
+                nut_width=size.nut_width if nut else None,
+                nut_height=size.nut_height if nut else None,
+                seats=_seats(job.seats, _to_script(body)),
+            )
+        )
+    return tuple(sets)
 
 
 def _corners(component: Component) -> Floats:
@@ -422,7 +520,8 @@ def check_parts(project: Project, find: Callable[[str], Part | None]) -> list[Is
 def _carried(mounting: Mounting) -> object:
     """Lo que obliga a rehacer una pieza si cambia. El sitio reservado, no: ya hay pieza."""
     shape = {"solids", "holes", "mount_z", "at", "rotate"}
-    return mounting.rotate, {unit.unit: unit.model_dump(include=shape) for unit in mounting.units}
+    units = {unit.unit: unit.model_dump(include=shape) for unit in mounting.units}
+    return mounting.rotate, units, mounting.screws
 
 
 def _issue(severity: Severity, message: str, about: str) -> Issue:

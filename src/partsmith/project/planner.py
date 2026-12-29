@@ -16,6 +16,7 @@ from partsmith.models import Model, Mounting, Severity
 from partsmith.project.assembly import assemble, posed, stored_meshes
 from partsmith.project.brief import Brief, brief, check_parts, mounting_of
 from partsmith.project.coherence import check_coherence
+from partsmith.project.fastening import check_fastening
 from partsmith.project.lengths import check_lengths
 from partsmith.project.models import Issue, Project, Stage
 from partsmith.project.power import check_power
@@ -111,7 +112,8 @@ class Planner:
         coherent = not _wrong(issues)
         if coherent and project.bodies:
             assembly = assemble(project, stored_meshes(self._parts))
-            issues += assembly.issues + tuple(check_parts(project, self._parts.find))
+            issues += assembly.issues + tuple(check_fastening(project))
+            issues += tuple(check_parts(project, self._parts.find))
             reach = assembly.reach_mm
             done.append(Stage.ASSEMBLY)
         if coherent and project.wires:
