@@ -1,6 +1,6 @@
 /** Los textos de un proyecto: lo que se ha comprobado, lo que no y qué ha cambiado. */
 
-import type { Angles, Changes, Issue, ProjectScene, ProjectStage, Review } from './types.ts'
+import type { Angles, Changes, Issue, ProjectScene, ProjectStage, Review, WireLine } from './types.ts'
 
 /** Lo que quiere decir que una etapa haya salido sin errores. */
 export function done(stage: ProjectStage, scene: ProjectScene | null): string {
@@ -74,4 +74,24 @@ const WHEN = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', 
 export function when(created: string): string {
   const date = new Date(created)
   return Number.isNaN(date.getTime()) ? '' : WHEN.format(date)
+}
+
+export type View = 'mounted' | 'wiring'
+
+/** Dónde se ve mejor un aviso. Uno con postura se entiende en los dos sitios: no se cambia. */
+export function viewFor(issue: Issue, now: View, wired: boolean): View {
+  if (issue.stage !== 'wiring' && issue.stage !== 'power') return 'mounted'
+  if (!wired || Object.keys(issue.angles).length > 0) return now
+  return 'wiring'
+}
+
+/** Lo que se enciende en el esquema: los cables nombrados y, si no hay ninguno, los de esas unidades. */
+export function litWires(names: string[], wires: WireLine[]): Set<string> {
+  const named = wires.filter((wire) => names.includes(wire.id))
+  const lit = named.length > 0 ? named : wires.filter(({ start, end }) => names.includes(start.unit) || names.includes(end.unit))
+  return new Set(lit.map((wire) => wire.id))
+}
+
+export function wireDetails({ colour, awg, length }: WireLine): string {
+  return `${colour || 'Any colour'}, ${awg} AWG, ${Math.round(length)} mm`
 }

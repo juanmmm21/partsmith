@@ -1,17 +1,19 @@
 import { type ReactNode, useEffect, useState } from 'react'
-import { sentence } from '../api.ts'
-import { changeLines, done, named, PENDING, sorted, when } from '../project.ts'
+import { sentence, wiringUrl } from '../api.ts'
+import { changeLines, done, named, PENDING, sorted, type View, when, wireDetails } from '../project.ts'
 import { projectLink } from '../route.ts'
-import type { Angles, Hinge, Issue, ProjectDetail, ProjectScene, Review } from '../types.ts'
+import type { Angles, Hinge, Issue, ProjectDetail, ProjectScene, Review, WireLine, Wiring } from '../types.ts'
 import { Mark } from './Inspector.tsx'
 
-/** Lo señalado: una línea del informe por su número, o un cuerpo o componente por su nombre. */
+/** Lo señalado: una línea del informe por su número, o un cuerpo, componente o cable por su nombre. */
 export type Picked = { issue: number } | { name: string } | null
 
 interface Props {
   project: ProjectDetail
   scene: ProjectScene | null
   review: Review | null
+  view: View
+  wiring: Wiring | null
   angles: Angles
   picked: Picked
   problem: string | null
@@ -27,7 +29,7 @@ interface Props {
 const RECENT = 5
 
 export function ProjectInspector(props: Props) {
-  const { project, scene, review, angles, picked, problem, working } = props
+  const { project, scene, review, view, wiring, angles, picked, problem, working } = props
   const [asking, setAsking] = useState(false)
   const [all, setAll] = useState(false)
   useEffect(() => {
@@ -42,7 +44,7 @@ export function ProjectInspector(props: Props) {
   )
   return (
     <aside className="inspector" aria-label="Joints, checks and versions">
-      {turning.length > 0 && (
+      {view === 'mounted' && turning.length > 0 && (
         <section>
           <header className="heading">
             <h2>Joints</h2>
@@ -61,11 +63,20 @@ export function ProjectInspector(props: Props) {
       <section aria-busy={!review}>
         <h2>Checks</h2>
         {review ? (
-          <Checks review={review} scene={scene} picked={picked} onPick={props.onPick} />
+          <Checks review={review} scene={scene} wiring={wiring} picked={picked} onPick={props.onPick} />
         ) : (
           !problem && <p className="hint">Moving every joint to look for collisions…</p>
         )}
       </section>
+      {view === 'wiring' && wiring && (
+        <section>
+          <header className="heading">
+            <h2>Wires</h2>
+            <a className="quiet" href={wiringUrl(project.id, project.version)} download>Save the diagram</a>
+          </header>
+          <Wires wiring={wiring} picked={picked} onPick={props.onPick} />
+        </section>
+      )}
       {scene && scene.bodies.length > 0 && (
         <section>
           <h2>What is in it</h2>
@@ -168,14 +179,14 @@ interface Picking {
   onPick: (picked: Picked) => void
 }
 
-function Checks({ review, scene, picked, onPick }: Picking & { review: Review }) {
+function Checks({ review, scene, wiring, picked, onPick }: Picking & { review: Review; wiring: Wiring | null }) {
   const { serious, notes } = sorted(review.issues)
   const failed = new Set(review.issues.filter((issue) => issue.severity === 'error').map((issue) => issue.stage))
   const row = ({ issue, index }: { issue: Issue; index: number }) => (
     <IssueRow
       key={index}
       issue={issue}
-      visible={scene !== null && isDrawn(issue, scene)}
+      visible={(scene !== null && isDrawn(issue, scene)) || (wiring !== null && isWired(issue, wiring))}
       picked={picked !== null && 'issue' in picked && picked.issue === index}
       onPick={(on) => onPick(on ? { issue: index } : null)}
     />
@@ -221,6 +232,39 @@ function isDrawn(issue: Issue, scene: ProjectScene): boolean {
         ? body.elements.length > 0
         : body.elements.some((element) => element.name === name || element.component === name),
     ),
+  )
+}
+
+function isWired(issue: Issue, wiring: Wiring): boolean {
+  if (issue.stage !== 'wiring' && issue.stage !== 'power') return false
+  return wiring.wires.some(({ id, start, end }) => [id, start.unit, end.unit].some((name) => issue.about.includes(name)))
+}
+
+function Wires({ wiring, picked, onPick }: Omit<Picking, 'scene'> & { wiring: Wiring }) {
+  const row = (wire: WireLine) => {
+    const here = picked !== null && 'name' in picked && picked.name === wire.id
+    return (
+      <li key={wire.id}>
+        <button
+          type="button"
+          className="finding wire-line"
+          aria-pressed={here}
+          onClick={() => onPick(here ? null : { name: wire.id })}
+        >
+          <span className="wire-number" style={{ '--paint': wire.paint } as React.CSSProperties}>{wire.number}</span>
+          <span>
+            {wire.start.unit} {wire.start.pin} to {wire.end.unit} {wire.end.pin}
+            <small>{wireDetails(wire)}</small>
+          </span>
+        </button>
+      </li>
+    )
+  }
+  return (
+    <>
+      <ul className="contents">{wiring.wires.map(row)}</ul>
+      {wiring.unwired.length > 0 && <p className="hint">Without wires: {wiring.unwired.join(', ')}.</p>}
+    </>
   )
 }
 

@@ -117,6 +117,8 @@ export interface VersionLine {
 
 export interface ProjectDetail extends ProjectLine {
   note: string
+  /** Hay un esquema de cables que enseñar. */
+  wired: boolean
   changes: Changes | null
   versions: VersionLine[]
 }
@@ -174,4 +176,28 @@ export interface ProjectScene {
   bodies: SceneBody[]
   joints: Hinge[]
   loose: { name: string; title: string; purpose: string }[]
+}
+
+export interface WireEnd {
+  unit: string
+  pin: string
+}
+
+export interface WireLine {
+  number: number
+  id: string
+  start: WireEnd
+  end: WireEnd
+  colour: string
+  /** El color con el que está dibujado. */
+  paint: string
+  awg: number
+  length: number
+}
+
+export interface Wiring {
+  svg: string
+  width: number
+  wires: WireLine[]
+  unwired: string[]
 }

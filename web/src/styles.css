@@ -1027,6 +1027,116 @@ a.version {
   text-decoration: none;
 }
 
+.views {
+  margin: 0.75rem 0 0;
+}
+
+.app .views {
+  background: var(--line);
+}
+
+.bed[data-behind='true'] {
+  display: none;
+}
+
+/* El esquema llena el ancho si cabe sin que la letra baje de lo legible; si no, se desplaza. */
+.sheet {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  margin: 0.5rem -1.5rem 1rem;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--strong-line) transparent;
+}
+
+.sheet svg {
+  flex: none;
+  width: clamp(var(--natural) * 0.8, 100%, var(--natural) * 1.2);
+  height: auto;
+  margin: auto;
+}
+
+.sheet .case {
+  fill: var(--paper);
+  stroke: var(--strong-line);
+}
+
+.sheet .ink {
+  fill: var(--ink);
+}
+
+.sheet .quiet-ink {
+  fill: var(--quiet);
+}
+
+.sheet .pin-dot {
+  fill: var(--ink);
+}
+
+.sheet .halo {
+  stroke: var(--desk);
+}
+
+.sheet .edge {
+  stroke: var(--quiet);
+}
+
+.sheet .mark-back {
+  fill: var(--paper);
+  stroke: var(--ink);
+}
+
+.sheet :is([data-wire], [data-unit]) {
+  cursor: pointer;
+  transition: opacity 150ms;
+}
+
+.sheet[data-picking] :is([data-wire], [data-unit]):not([data-lit]) {
+  opacity: 0.25;
+}
+
+.sheet [data-lit] .case {
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+
+.sheet [data-lit] .mark-back {
+  fill: var(--ink);
+}
+
+.sheet .number[data-lit] .ink {
+  fill: var(--paper);
+}
+
+.sheet[data-tone='problem'] [data-lit] :is(.case, .mark-back) {
+  stroke: var(--pink);
+}
+
+.sheet[data-tone='problem'] [data-lit] .mark-back {
+  fill: var(--pink);
+}
+
+.sheet[data-tone='problem'] .number[data-lit] .ink {
+  fill: var(--on-pink);
+}
+
+.contents .finding.wire-line {
+  display: grid;
+}
+
+.wire-number {
+  display: grid;
+  place-items: center;
+  height: 1.375rem;
+  background:
+    linear-gradient(var(--paint) 0 0) bottom / 100% 3px no-repeat,
+    linear-gradient(var(--quiet) 0 0) bottom / 100% 4px no-repeat;
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
 .nothing {
   position: absolute;
   inset: 0;
@@ -1224,6 +1334,17 @@ li[data-picked='true'] .finding[aria-pressed='true'] {
   .bed {
     flex: none;
     height: min(56dvh, 26rem);
+  }
+
+  /* Sin una mesa de alto fijo, el esquema mide lo que necesita y solo se desplaza de lado. */
+  .sheet {
+    flex: none;
+    max-height: 70dvh;
+    margin-inline: -1rem;
+  }
+
+  .sheet svg {
+    width: clamp(var(--natural), 100%, var(--natural) * 1.2);
   }
 
   .inspector {

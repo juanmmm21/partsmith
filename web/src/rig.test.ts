@@ -1,9 +1,9 @@
 import { Vector3 } from 'three'
 import { expect, test } from 'vitest'
-import { PENDING, done, changeLines, named, projectVerdict, sorted, when } from './project.ts'
+import { PENDING, done, changeLines, litWires, named, projectVerdict, sorted, viewFor, when, wireDetails } from './project.ts'
 import { Rig } from './rig.ts'
 import { projectLink, readRoute } from './route.ts'
-import type { Issue, ProjectScene, Review } from './types.ts'
+import type { Issue, ProjectScene, Review, WireLine } from './types.ts'
 
 const HERE = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
 const box = (name: string, pose = HERE) => ({
@@ -102,4 +102,32 @@ test('names and changes read like words', () => {
     { what: 'Changed', names: 'title' },
   ])
   expect(when('not a date')).toBe('')
+})
+
+const wire = (id: string, from: string, to: string): WireLine => ({
+  number: 1,
+  id,
+  start: { unit: from, pin: 'a' },
+  end: { unit: to, pin: 'b' },
+  colour: '',
+  paint: '#000000',
+  awg: 22,
+  length: 150,
+})
+
+test('an issue lights the wires it names, or those of its components', () => {
+  const wires = [wire('one', 'supply', 'board'), wire('two', 'board', 'servo')]
+  expect([...litWires(['one', 'board'], wires)]).toEqual(['one'])
+  expect([...litWires(['board'], wires)]).toEqual(['one', 'two'])
+  expect([...litWires(['ghost'], wires)]).toEqual([])
+  expect(wireDetails(wires[0]!)).toBe('Any colour, 22 AWG, 150 mm')
+})
+
+test('an issue opens the view where it can be seen', () => {
+  const issue = (stage: Issue['stage'], angles = {}): Issue => ({ stage, severity: 'error', message: '', about: [], angles })
+  expect(viewFor(issue('power'), 'mounted', true)).toBe('wiring')
+  expect(viewFor(issue('power'), 'mounted', false)).toBe('mounted')
+  expect(viewFor(issue('assembly'), 'wiring', true)).toBe('mounted')
+  expect(viewFor(issue('wiring', { pan: 90 }), 'mounted', true)).toBe('mounted')
+  expect(viewFor(issue('wiring', { pan: 90 }), 'wiring', true)).toBe('wiring')
 })

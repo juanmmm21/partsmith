@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { drawingUrl, fileUrl } from '../api.ts'
 import { size } from '../format.ts'
-import { projectVerdict } from '../project.ts'
+import { projectVerdict, type View } from '../project.ts'
 import type { Tone } from '../rig.ts'
-import type { Angles, ProjectDetail, ProjectScene, Review, Vec3 } from '../types.ts'
+import type { Angles, ProjectDetail, ProjectScene, Review, Vec3, Wiring } from '../types.ts'
 import { useViewer } from '../useViewer.ts'
 import { Frame } from './icons.tsx'
+import { WiringSheet } from './WiringSheet.tsx'
 
 /** La mesa de trabajo, más grande que la cama: un proyecto no tiene que caber en la impresora. */
 const TABLE: Vec3 = [600, 600, 0]
@@ -29,9 +30,19 @@ interface Props {
   busy: boolean
   pose: Pose
   highlight: Highlight
+  view: View
+  wiring: Wiring | null
+  onView: (view: View) => void
+  onPick: (name: string | null) => void
 }
 
-export function ProjectStage({ project, scene, review, problem, busy, pose, highlight }: Props) {
+const VIEWS = [
+  { name: 'mounted', title: 'Mounted' },
+  { name: 'wiring', title: 'Wiring' },
+] as const
+
+export function ProjectStage(props: Props) {
+  const { project, scene, review, problem, busy, pose, highlight, view, wiring } = props
   const canvas = useRef<HTMLCanvasElement>(null)
   const shown = useRef<string | null>(null)
   const [measured, setMeasured] = useState<Vec3 | null>(null)
@@ -68,15 +79,35 @@ export function ProjectStage({ project, scene, review, problem, busy, pose, high
     <section className="stage" aria-label="Project" aria-busy={busy}>
       <header className="figure">
         <h1>{project.title}</h1>
-        {project.drawable && (
+        {view === 'wiring' ? (
           <p className="measure">
-            {measured ? size(measured.map(Math.round) as Vec3) : '\u00a0'}
-            {measured && <span> mm</span>}
+            {wiring ? wiring.wires.length : '\u00a0'}
+            {wiring && <span>{wiring.wires.length === 1 ? ' wire' : ' wires'}</span>}
           </p>
+        ) : (
+          project.drawable && (
+            <p className="measure">
+              {measured ? size(measured.map(Math.round) as Vec3) : '\u00a0'}
+              {measured && <span> mm</span>}
+            </p>
+          )
         )}
         <p className="gist">{review ? projectVerdict(review) : 'Checking it…'}</p>
+        {project.wired && (
+          <div className="mode views" role="group" aria-label="What to look at">
+            {VIEWS.map(({ name, title }) => (
+              <button key={name} type="button" aria-pressed={view === name} onClick={() => props.onView(name)}>
+                {title}
+              </button>
+            ))}
+          </div>
+        )}
       </header>
-      <div className="bed" data-busy={busy}>
+      {view === 'wiring' && wiring && (
+        <WiringSheet key={project.id} title={project.title} wiring={wiring} highlight={highlight} onPick={props.onPick} />
+      )}
+      {/* La mesa sigue montada detrás: volver a ella no la carga otra vez ni pierde el encuadre. */}
+      <div className="bed" data-busy={busy} data-behind={view === 'wiring'}>
         {state === 'flat' ? (
           project.drawable && <img src={drawingUrl(project.id, project.version)} alt={`Drawing of ${project.title}`} />
         ) : (

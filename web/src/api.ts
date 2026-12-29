@@ -6,6 +6,7 @@ import type {
   ProjectLine,
   ProjectScene,
   Review,
+  Wiring,
   Workshop,
 } from './types.ts'
 
@@ -72,6 +73,9 @@ export const getReview = (id: string, version: number, signal: AbortSignal) =>
   request<Review>(versioned(`projects/${id}/review`, version), { signal })
 export const getScene = (id: string, version: number, signal: AbortSignal) =>
   request<ProjectScene>(versioned(`projects/${id}/scene`, version), { signal })
+export const getWiring = (id: string, version: number, signal: AbortSignal) =>
+  request<Wiring>(versioned(`projects/${id}/wiring`, version), { signal })
+export const wiringUrl = (id: string, version: number) => `/api/${versioned(`projects/${id}/svg`, version)}`
 export const restoreProject = (id: string, version: number) =>
   request<ProjectDetail>(`projects/${id}/restore`, post({ version }))
 export const deleteProject = (id: string) => request<void>(`projects/${id}`, { method: 'DELETE' })
