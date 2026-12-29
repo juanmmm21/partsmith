@@ -101,6 +101,8 @@ class PinSheet(Model):
     through: Line | None = None
     #: Sin esto puede estar en cualquier sitio del componente, y el largo del cable se acota peor.
     place: PinPlace | None = None
+    #: Con qué números la llama un programa, si no es el de su nombre. Si son dos, recibe y envía.
+    gpio: tuple[Annotated[int, Field(ge=0, le=99)], ...] = Field(default=(), max_length=2)
     #: Por qué no es un pin cualquiera: decide el arranque, lo usa la memoria, es solo de entrada…
     caution: str = Field(default="", max_length=200)
 
@@ -315,6 +317,31 @@ class Body(Model):
         return self
 
 
+class Drive(Model):
+    """Cómo se le pide un ángulo al servo de una articulación.
+
+    En un servo de pulsos se le mandan microsegundos; en uno de bus, pasos, y lleva su número.
+    """
+
+    #: Lo que se le manda para que la articulación quede a 0°. Depende de cómo se monte el plato.
+    at_zero: float = Field(ge=0, le=65_535)
+    #: Lo que hay que sumar por cada grado.
+    per_degree: Fact
+    #: El servo gira al revés que la articulación.
+    reversed: bool = False
+    bus_id: int | None = Field(default=None, ge=0, le=253)
+
+    @model_validator(mode="after")
+    def _turns(self) -> Self:
+        if self.per_degree.value <= 0:
+            raise ValueError("per_degree is above zero: use `reversed` if it turns the other way")
+        return self
+
+    @property
+    def slope(self) -> float:
+        return -self.per_degree.value if self.reversed else self.per_degree.value
+
+
 class Joint(Model):
     """Une dos cuerpos. `at` y `axis` van en el sistema del padre; el recorrido, en grados.
 
@@ -331,14 +358,17 @@ class Joint(Model):
     low: float = Field(default=0.0, ge=-360, le=360)
     high: float = Field(default=0.0, ge=-360, le=360)
     actuator: Id | None = None
+    drive: Drive | None = None
 
     @model_validator(mode="after")
     def _moves(self) -> Self:
         if self.parent == self.child:
             raise ValueError("a joint needs two different bodies")
+        if self.kind == "fixed" and (self.actuator is not None or self.low != 0 or self.high != 0):
+            raise ValueError("a fixed joint has no actuator and no range")
+        if self.drive is not None and self.actuator is None:
+            raise ValueError("drive goes with the actuator it commands")
         if self.kind == "fixed":
-            if self.actuator is not None or self.low != 0 or self.high != 0:
-                raise ValueError("a fixed joint has no actuator and no range")
             return self
         if self.low >= self.high:
             raise ValueError("a revolute joint needs low below high")
@@ -408,10 +438,43 @@ class Wire(Model):
         return 0.127 * math.pow(92, (36 - self.awg) / 39)
 
 
+class Input(Model):
+    """Algo que le pasa a la placa mientras se prueba el programa: lo que haría la persona."""
+
+    #: Segundos desde que se enciende.
+    at: float = Field(ge=0, le=120)
+    #: Una línea por el puerto serie, una visita a su página, o lo que se lee en una patilla: un
+    #: nivel (0 o 1), una tensión (de 0 a 1, parte de la máxima) o un pulso, en microsegundos.
+    kind: Literal["serial", "http", "level", "analog", "pulse"]
+    value: str = Field(min_length=1, max_length=500, pattern=r"^[^\t\r\n]+$")
+    #: La patilla de la placa, con el nombre de su hoja.
+    pin: Line | None = None
+
+    @model_validator(mode="after")
+    def _on_a_pin(self) -> Self:
+        read = self.kind in ("level", "analog", "pulse")
+        if read != (self.pin is not None):
+            raise ValueError(
+                "level, analog and pulse need the pin they are read on; the rest, none"
+            )
+        if read:
+            try:
+                number = float(self.value)
+            except ValueError:
+                raise ValueError(f"the value of a {self.kind} is a number") from None
+            most = 1 if self.kind != "pulse" else 1e6
+            if not 0 <= number <= most:
+                raise ValueError(f"the value of a {self.kind} goes from 0 to {most:g}")
+        return self
+
+
 class Firmware(Model):
     board: Id
     language: Literal["arduino", "micropython"]
+    #: Las patillas y los recorridos los trae de `project.h` o `project.py`, que hace partsmith.
     source: str = Field(max_length=200_000)
+    #: Lo que le llega mientras se prueba. Lo que no se provoque aquí no se comprueba.
+    inputs: tuple[Input, ...] = Field(default=(), max_length=200)
 
 
 class Tried(Model):

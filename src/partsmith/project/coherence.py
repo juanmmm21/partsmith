@@ -383,9 +383,24 @@ def _wires(project: Project) -> Iterator[Issue]:
 
 
 def _firmware(project: Project) -> Iterator[Issue]:
-    units = {unit.id for unit in project.units}
-    if project.firmware is not None and project.firmware.board not in units:
+    drives = [joint.drive for joint in project.joints if joint.drive is not None]
+    for name in _repeated([str(one.bus_id) for one in drives if one.bus_id is not None]):
+        yield _error(f"two joints have the servo {name} of the bus: each one needs its own")
+    if project.firmware is None:
+        return
+    board = next((unit for unit in project.units if unit.id == project.firmware.board), None)
+    if board is None:
         yield _error(f"the firmware is for {project.firmware.board!r}, which is not there")
+        return
+    pins = {
+        pin.name
+        for sheet in project.datasheets
+        if sheet.component == board.component
+        for pin in sheet.pins
+    }
+    for one in project.firmware.inputs:
+        if one.pin is not None and one.pin not in pins:
+            yield _error(f"an input of the firmware is on {one.pin!r}: {board.id} has no such pin")
 
 
 def _steps(project: Project) -> Iterator[Issue]:
