@@ -18,9 +18,8 @@ from PIL import ImageFont
 
 from partsmith.errors import ProjectError
 from partsmith.mesh import Floats
-from partsmith.models import Severity
 from partsmith.project.circuit import Circuit, wire_keys
-from partsmith.project.coherence import check_coherence, known_components
+from partsmith.project.coherence import coherent, known_components, require_coherent
 from partsmith.project.models import PinRole, Project, Wire
 
 Key = tuple[str, str]
@@ -95,12 +94,11 @@ class Schematic:
 
 def wired(project: Project) -> bool:
     """Si hay un esquema que enseñar."""
-    return bool(project.wires) and not _contradicts(project)
+    return bool(project.wires) and coherent(project)
 
 
 def schematic(project: Project) -> Schematic:
-    if _contradicts(project):
-        raise ProjectError("the document contradicts itself: fix that before drawing its wires")
+    require_coherent(project, "drawing its wires")
     if not project.wires:
         raise ProjectError("this project has no wires to draw yet")
     circuit = Circuit(project)
@@ -117,10 +115,6 @@ def schematic(project: Project) -> Schematic:
         if drawn.crossings < best.crossings:
             best, tangled, cut = drawn, still, cut | extra
     return best
-
-
-def _contradicts(project: Project) -> bool:
-    return any(issue.severity is Severity.ERROR for issue in check_coherence(project))
 
 
 # --- letra ---------------------------------------------------------------------------------------

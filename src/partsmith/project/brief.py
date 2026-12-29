@@ -33,7 +33,7 @@ from partsmith.models import (
     hole_shape,
     shape_of,
 )
-from partsmith.project.coherence import check_coherence, known_components
+from partsmith.project.coherence import known_components, require_coherent
 from partsmith.project.kinematics import Skeleton, moved, placement, unit_axis
 from partsmith.project.models import Body, End, Fastener, Issue, Joint, Project, Stage, Wire
 from partsmith.screws import drill, seats
@@ -318,8 +318,7 @@ def _seats(found: Iterable[Seat], pose: Floats) -> tuple[Seat, ...]:
 
 
 def _body(project: Project, name: str) -> Body:
-    if any(issue.severity is Severity.ERROR for issue in check_coherence(project)):
-        raise ProjectError("the document contradicts itself: fix that before making its parts")
+    require_coherent(project, "making its parts")
     for body in project.bodies:
         if body.id == name:
             return body

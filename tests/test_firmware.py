@@ -219,6 +219,16 @@ def test_what_does_not_make_sense_is_refused() -> None:
     twins["joints"][1]["drive"]["bus_id"] = 1
     ghost = turning()
     ghost["firmware"]["inputs"] = [{"at": 1, "kind": "level", "value": "1", "pin": "IO99"}]
+    # Lo que hizo una IA de verdad: el nombre del componente en vez del de su unidad.
+    named = turning()
+    named["firmware"]["board"] = "esp32-cam"
+    with pytest.raises(ProjectError, match=r"of its component: camera\. Fix that before"):
+        firmware_files(Project.model_validate(named))
+    named["firmware"]["board"] = "nothing"
+    named["firmware"]["inputs"] = [{"at": 1, "kind": "level", "value": "1", "pin": "IO99"}]
+    named["joints"][0]["actuator"] = "ghost"
+    with pytest.raises(ProjectError, match=r"in the project \(and 1 more\)"):
+        firmware_files(Project.model_validate(named))
     for document in (twins, ghost):
         with pytest.raises(ProjectError, match="contradicts itself"):
             firmware_files(Project.model_validate(document))

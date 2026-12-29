@@ -13,7 +13,7 @@ from partsmith.errors import ProjectError
 from partsmith.models import Model, Severity
 from partsmith.project.assembly import Meshes, first_hit
 from partsmith.project.circuit import Circuit, Pin, listed
-from partsmith.project.coherence import coherent
+from partsmith.project.coherence import coherent, require_coherent
 from partsmith.project.kinematics import pose_text
 from partsmith.project.models import Drive, Issue, Joint, PinRole, Project, Stage
 from partsmith.project.program import (
@@ -69,8 +69,7 @@ class Files(Model):
 def firmware_files(project: Project) -> tuple[Files, ...]:
     if project.firmware is None:
         raise ProjectError("this project has no firmware yet")
-    if not coherent(project):
-        raise ProjectError("the document contradicts itself: fix that before writing its firmware")
+    require_coherent(project, "writing its firmware")
     arduino = project.firmware.language == "arduino"
     return (
         Files(name="sketch.ino" if arduino else "main.py", text=project.firmware.source),

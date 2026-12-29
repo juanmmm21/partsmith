@@ -20,7 +20,7 @@ from partsmith.models import Model, Severity
 from partsmith.project.assembly import Meshes
 from partsmith.project.brief import screwing
 from partsmith.project.circuit import Circuit, Groups, Net, given_volts
-from partsmith.project.coherence import coherent, known_components
+from partsmith.project.coherence import known_components, require_coherent
 from partsmith.project.collisions import Volume, joined, placed, shape_mesh, shrunk
 from partsmith.project.kinematics import Skeleton, moved, placement
 from partsmith.project.models import Body, Fastener, Issue, Joint, Project, Stage, Step, Wire
@@ -125,8 +125,7 @@ def picture(project: Project, meshes: Meshes, step: str) -> Picture:
 
 
 def _ready(project: Project) -> None:
-    if not coherent(project):
-        raise ProjectError("the document contradicts itself: fix that before putting it together")
+    require_coherent(project, "putting it together")
     if not project.steps:
         raise ProjectError("this project has no assembly steps yet")
 

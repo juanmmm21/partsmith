@@ -9,7 +9,6 @@ from __future__ import annotations
 import itertools
 from collections.abc import Hashable, Iterator, Sequence
 
-from partsmith.errors import ProjectError
 from partsmith.models import Model, Severity
 from partsmith.project.circuit import (
     POWER_ROLES,
@@ -24,7 +23,7 @@ from partsmith.project.circuit import (
     volt_limits,
     wire_keys,
 )
-from partsmith.project.coherence import check_coherence
+from partsmith.project.coherence import require_coherent
 from partsmith.project.models import (
     Datasheet,
     End,
@@ -54,8 +53,7 @@ class Wiring(Model):
 
 
 def check_wiring(project: Project) -> Wiring:
-    if any(issue.severity is Severity.ERROR for issue in check_coherence(project)):
-        raise ProjectError("the document contradicts itself: fix that before checking its wires")
+    require_coherent(project, "checking its wires")
     return _Checker(project).run()
 
 

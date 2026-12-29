@@ -15,11 +15,10 @@ import numpy as np
 from pydantic import Field
 
 from partsmith.catalog import Box
-from partsmith.errors import ProjectError
 from partsmith.mesh import Floats
 from partsmith.models import Model, Severity
 from partsmith.project.circuit import listed
-from partsmith.project.coherence import check_coherence, known_components
+from partsmith.project.coherence import known_components, require_coherent
 from partsmith.project.collisions import Volume, placed, shape_mesh
 from partsmith.project.extremes import climb, starting_poses
 from partsmith.project.kinematics import (
@@ -67,8 +66,7 @@ class Lengths(Model):
 
 
 def check_lengths(project: Project) -> Lengths:
-    if any(issue.severity is Severity.ERROR for issue in check_coherence(project)):
-        raise ProjectError("the document contradicts itself: fix that before measuring its wires")
+    require_coherent(project, "measuring its wires")
     return _Measurer(project).run()
 
 

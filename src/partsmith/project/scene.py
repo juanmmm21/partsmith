@@ -8,9 +8,9 @@ from __future__ import annotations
 
 from typing import Literal
 
-from partsmith.errors import NotFoundError, ProjectError
-from partsmith.models import Model, Point, Severity, Shape, shape_of
-from partsmith.project.coherence import check_coherence, known_components
+from partsmith.errors import NotFoundError
+from partsmith.models import Model, Point, Shape, shape_of
+from partsmith.project.coherence import coherent, known_components, require_coherent
 from partsmith.project.kinematics import placement, start_angle, unit_axis
 from partsmith.project.models import Body, Project
 from partsmith.store import Store
@@ -64,12 +64,11 @@ class Scene(Model):
 
 
 def drawable(project: Project) -> bool:
-    return bool(project.bodies) and not _contradicts(project)
+    return bool(project.bodies) and coherent(project)
 
 
 def scene(project: Project, store: Store) -> Scene:
-    if _contradicts(project):
-        raise ProjectError("the document contradicts itself: fix that before drawing it")
+    require_coherent(project, "drawing it")
     components = known_components(project)
     units = {unit.id: unit for unit in project.units}
 
@@ -119,10 +118,6 @@ def scene(project: Project, store: Store) -> Scene:
             if unit.loose
         ),
     )
-
-
-def _contradicts(project: Project) -> bool:
-    return any(issue.severity is Severity.ERROR for issue in check_coherence(project))
 
 
 def _is_stored(store: Store, part: str) -> bool:

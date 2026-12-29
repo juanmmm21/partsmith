@@ -13,13 +13,12 @@ from dataclasses import dataclass
 import numpy as np
 from pydantic import Field
 
-from partsmith.errors import ProjectError
 from partsmith.inspection import estimate_filament
 from partsmith.mesh import Floats
 from partsmith.models import Model, Part, Printer, Severity
 from partsmith.project.assembly import Meshes
 from partsmith.project.circuit import listed
-from partsmith.project.coherence import coherent, known_components
+from partsmith.project.coherence import known_components, require_coherent
 from partsmith.project.collisions import joined, shape_mesh
 from partsmith.project.extremes import Function, climb, starting_poses
 from partsmith.project.kinematics import moved, placement, pose_text, start_angle, unit_axis
@@ -74,8 +73,7 @@ def motorised(project: Project) -> bool:
 
 
 def check_loads(project: Project, meshes: Meshes, find: Callable[[str], Part | None]) -> Loads:
-    if not coherent(project):
-        raise ProjectError("the document contradicts itself: fix that before weighing it")
+    require_coherent(project, "weighing it")
     if not motorised(project):
         return Loads()
     return _Scales(project, meshes, find).run()

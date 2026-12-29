@@ -10,6 +10,7 @@ from collections import Counter
 from collections.abc import Iterable, Iterator
 
 from partsmith.catalog import COMPONENTS, Component
+from partsmith.errors import ProjectError
 from partsmith.models import Severity
 from partsmith.project.models import (
     Datasheet,
@@ -56,6 +57,16 @@ def check_coherence(project: Project) -> list[Issue]:
 
 def coherent(project: Project) -> bool:
     return not any(issue.severity is Severity.ERROR for issue in check_coherence(project))
+
+
+def require_coherent(project: Project, before: str) -> None:
+    """Se niega diciendo qué se contradice: quien lo lee puede no tener delante el informe."""
+    wrong = [one.message for one in check_coherence(project) if one.severity is Severity.ERROR]
+    if wrong:
+        more = f" (and {len(wrong) - 1} more)" if len(wrong) > 1 else ""
+        raise ProjectError(
+            f"the document contradicts itself: {wrong[0]}{more}. Fix that before {before}"
+        )
 
 
 def _issue(severity: Severity, message: str, *about: str) -> Issue:
@@ -390,7 +401,7 @@ def _firmware(project: Project) -> Iterator[Issue]:
         return
     board = next((unit for unit in project.units if unit.id == project.firmware.board), None)
     if board is None:
-        yield _error(f"the firmware is for {project.firmware.board!r}, which is not there")
+        yield _error(_no_board(project, project.firmware.board))
         return
     pins = {
         pin.name
@@ -401,6 +412,14 @@ def _firmware(project: Project) -> Iterator[Issue]:
     for one in project.firmware.inputs:
         if one.pin is not None and one.pin not in pins:
             yield _error(f"an input of the firmware is on {one.pin!r}: {board.id} has no such pin")
+
+
+def _no_board(project: Project, name: str) -> str:
+    says = f"the firmware is for {name!r}, which is not there"
+    units = [unit.id for unit in project.units if unit.component == name]
+    if units:
+        return f"{says}: `board` is the id of the unit, not of its component: {' or '.join(units)}"
+    return f"{says}: `board` is the id of the unit it goes in"
 
 
 def _steps(project: Project) -> Iterator[Issue]:

@@ -18,7 +18,7 @@ from pydantic import Field
 from partsmith.errors import NotFoundError, ProjectError
 from partsmith.mesh import Floats, Mesh, from_stl
 from partsmith.models import Model, Severity
-from partsmith.project.coherence import check_coherence, known_components
+from partsmith.project.coherence import check_coherence, known_components, require_coherent
 from partsmith.project.collisions import (
     CONTACT_MM,
     MAX_POSES,
@@ -91,8 +91,7 @@ def posed(project: Project, meshes: Meshes, angles: Mapping[str, float]) -> Mesh
     """Todo montado en una postura, en una sola malla para dibujarla."""
     if not project.bodies:
         raise ProjectError("the project has no bodies yet: there is nothing to draw")
-    if any(issue.severity is Severity.ERROR for issue in check_coherence(project)):
-        raise ProjectError("the document contradicts itself: fix that before drawing it")
+    require_coherent(project, "drawing it")
     turning = {joint.id: joint for joint in project.joints if joint.kind == "revolute"}
     for name, angle in angles.items():
         if name not in turning:
