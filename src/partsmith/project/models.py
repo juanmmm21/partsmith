@@ -405,6 +405,18 @@ class Firmware(Model):
     source: str = Field(max_length=200_000)
 
 
+class Tried(Model):
+    """Lo que salió al probar un componente en una pieza de prueba impresa por la persona."""
+
+    component: Id
+    #: El hueco a cada lado con el que entró bien.
+    gap: float = Field(ge=0, le=2)
+    #: Lo que hubo que agrandar los agujeros para que sus tornillos agarraran sin forzar.
+    holes: float = Field(default=0.0, ge=0, le=1)
+    #: Quién, con qué impresora y material.
+    source: Line
+
+
 # --- compra, montaje y puesta en marcha ----------------------------------------------------------
 
 
@@ -453,6 +465,7 @@ class Project(Model):
     bodies: tuple[Body, ...] = Field(default=(), max_length=60)
     joints: tuple[Joint, ...] = Field(default=(), max_length=60)
     tip: Tip | None = None
+    tried: tuple[Tried, ...] = Field(default=(), max_length=60)
     plugs: tuple[Plug, ...] = Field(default=(), max_length=60)
     wires: tuple[Wire, ...] = Field(default=(), max_length=300)
     firmware: Firmware | None = None

@@ -24,6 +24,7 @@ from partsmith.project.scene import Scene, scene
 from partsmith.project.schematic import Schematic, schematic
 from partsmith.project.stages import outdated
 from partsmith.project.store import ProjectStore, SavedProject
+from partsmith.project.trial import Trial, trial_of
 from partsmith.project.wiring import check_wiring
 from partsmith.store import Store
 
@@ -33,6 +34,7 @@ KEYS: Mapping[str, str] = {
     "questions": "id",
     "components": "id",
     "datasheets": "component",
+    "tried": "component",
     "units": "id",
     "bodies": "id",
     "joints": "id",
@@ -166,6 +168,10 @@ class Planner:
     def mounting(self, identifier: str, body: str) -> Mounting:
         """Contra qué se mide la pieza de un cuerpo, según la última versión del proyecto."""
         return mounting_of(self.store.get(identifier).project, body)
+
+    def trial(self, identifier: str, body: str, unit: str) -> Trial:
+        """La pieza pequeña con la que probar cómo encaja una unidad antes de hacer la grande."""
+        return trial_of(self.store.get(identifier).project, body, unit)
 
     def changes(self, saved: SavedProject) -> Changes | None:
         """Lo que cambió esa versión. `None` en la primera, o si la anterior no se puede leer."""

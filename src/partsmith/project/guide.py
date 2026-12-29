@@ -103,6 +103,9 @@ Low voltage only, from a bought power supply. No mains wiring and no home-made l
   the last one along the cable. An end names its `plug`, and `attached` means that the cable does not
   come off that component, like the lead of a servo. Leave `plug` out if you crimp or solder that end
   after threading it: then only the wire has to fit through the part.
+- `tried` is how a bought component fits on the person's printer: `gap` is the room to leave on each
+  side, and `holes` how much wider its screw holes had to be. It only holds what they say after trying
+  the part of `partsmith_project_fit_test`, never a guess. Offer that part before a long print.
 - `bus` marks a pin made to share its line, as in I2C, SPI or a servo chain.
 - `through` names another pin of the same component joined to it inside, with nothing in between: the
   output of a servo chain, a 5 V pin that comes straight from the USB port, or a switch.

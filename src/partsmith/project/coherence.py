@@ -39,6 +39,7 @@ def check_coherence(project: Project) -> list[Issue]:
         *_names(project),
         *_questions(project),
         *_components(project),
+        *_tried(project),
         *_pins(project),
         *_pin_places(project),
         *_units(project),
@@ -80,6 +81,7 @@ def _names(project: Project) -> Iterator[Issue]:
         "body, unit or wire": placed,
         "joint": [joint.id for joint in project.joints],
         "plug": [plug.id for plug in project.plugs],
+        "tried component": [one.component for one in project.tried],
         "goal": [goal.id for goal in project.goals],
         "question": [question.id for question in project.questions],
         "component": [own.id for own in project.components],
@@ -114,6 +116,13 @@ def _components(project: Project) -> Iterator[Issue]:
                 "use those, or another name if yours is a different one",
                 own.id,
             )
+
+
+def _tried(project: Project) -> Iterator[Issue]:
+    known = known_components(project)
+    for one in project.tried:
+        if one.component not in known:
+            yield _error(f"tried names {one.component!r}, which is not a component", one.component)
 
 
 def _pins(project: Project) -> Iterator[Issue]:

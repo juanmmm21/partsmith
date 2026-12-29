@@ -17,6 +17,7 @@ from partsmith.catalog import HOOK_UP_SOURCE, SCREWS, Box, Component, ScrewName,
 from partsmith.errors import ProjectError
 from partsmith.mesh import Floats
 from partsmith.models import (
+    USUAL_GAP,
     Into,
     Lead,
     Model,
@@ -77,6 +78,9 @@ class HeldUnit(Model):
     screw_holes: tuple[ScrewHole, ...] = ()
     shaft: Line | None = None
     approximate: str = ""
+    #: El hueco que hay que dejarle a cada lado, y si se ha probado en la impresora de la persona.
+    gap: float
+    gap_tried: bool
 
 
 class JointSide(Model):
@@ -164,12 +168,19 @@ def mounting_of(project: Project, body: str) -> Mounting:
     chosen = _body(project, body)
     components = known_components(project)
     units = {unit.id: unit.component for unit in project.units}
+    gaps = {one.component: one.gap for one in project.tried}
     return Mounting(
         body=chosen.id,
         rotate=chosen.part_rotate,
         room=chosen.space,
         units=tuple(
-            _mounted(place.unit, components[units[place.unit]], place.at, place.rotate)
+            _mounted(
+                place.unit,
+                components[units[place.unit]],
+                place.at,
+                place.rotate,
+                gaps.get(units[place.unit]),
+            )
             for place in chosen.holds
         ),
         screws=tuple(
@@ -286,6 +297,7 @@ def screwing(project: Project, body: Body, fastener: Fastener) -> Screwing | Non
         into=fastener.into,
         seats=found,
         shaft=shaft,
+        looser=next((one.holes for one in project.tried if one.component == component.name), 0.0),
     )
 
 
@@ -315,7 +327,7 @@ def _body(project: Project, name: str) -> Body:
     raise ProjectError(f"there is no body called {name!r}; there are: {known}")
 
 
-def _mounted(unit: str, component: Component, at: Vec3, rotate: Vec3) -> Mounted:
+def _mounted(unit: str, component: Component, at: Vec3, rotate: Vec3, gap: float | None) -> Mounted:
     shaft = component.shaft
     return Mounted(
         unit=unit,
@@ -329,6 +341,7 @@ def _mounted(unit: str, component: Component, at: Vec3, rotate: Vec3) -> Mounted
         shaft=None if shaft is None else ShaftLine(at=shaft.at, axis=shaft.axis),
         source=component.source,
         approximate=component.approximate,
+        gap=gap,
         at=at,
         rotate=rotate,
     )
@@ -427,6 +440,8 @@ def _holds(project: Project, body: Body) -> tuple[HeldUnit, ...]:
                 if component.shaft is None
                 else _line(component.shaft.at, component.shaft.axis, pose),
                 approximate=component.approximate,
+                gap=USUAL_GAP if one.gap is None else one.gap,
+                gap_tried=one.gap is not None,
             )
         )
     return tuple(held)
@@ -440,7 +455,7 @@ def _screws(project: Project, body: Body) -> tuple[ScrewSet, ...]:
         sets.append(
             ScrewSet(
                 **job.model_dump(include={"holds", "screw", "length", "count", "into"}),
-                hole_diameter=drill(size, job.into),
+                hole_diameter=round(drill(size, job.into) + job.looser, 3),
                 head_diameter=size.head_diameter,
                 head_height=size.head_height,
                 nut_width=size.nut_width if nut else None,
@@ -556,7 +571,7 @@ def seat(part: Part) -> Vec3:
 def entry(part: Part) -> dict[str, Any] | None:
     """El cambio que pone la pieza en su cuerpo, o `None` si no es de ninguno o tiene errores."""
     mounting = part.requirements.mounting
-    if mounting is None or not part.report.printable:
+    if mounting is None or mounting.trial or not part.report.printable:
         return None
     return {
         "bodies": [
@@ -608,8 +623,13 @@ def check_parts(project: Project, find: Callable[[str], Part | None]) -> list[Is
 
 def _carried(mounting: Mounting) -> object:
     """Lo que obliga a rehacer una pieza si cambia. El sitio reservado, no: ya hay pieza."""
-    shape = {"solids", "holes", "mount_z", "at", "rotate"}
-    units = {unit.unit: unit.model_dump(include=shape) for unit in mounting.units}
+    shape = {"solids", "holes", "mount_z", "at", "rotate", "gap"}
+    units = {
+        unit.unit: unit.model_copy(
+            update={"gap": USUAL_GAP if unit.gap is None else unit.gap}
+        ).model_dump(include=shape)
+        for unit in mounting.units
+    }
     return mounting.rotate, units, mounting.screws
 
 
