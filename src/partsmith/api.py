@@ -20,6 +20,8 @@ from partsmith.catalog import COMPONENTS
 from partsmith.designer import design, system_prompt
 from partsmith.errors import NotFoundError, PartsmithError, ProviderError, SandboxError
 from partsmith.models import Model, ParamSpec, ParamValue, Part, Printer, Requirements
+from partsmith.project.building import Manual
+from partsmith.project.coherence import coherent
 from partsmith.project.drawing import paint, to_svg
 from partsmith.project.models import End
 from partsmith.project.planner import Changes, Planner, Review
@@ -110,6 +112,8 @@ class ProjectOut(ProjectLine):
     wired: bool
     #: Que se puede contar lo que hay que comprar.
     listed: bool
+    #: Que hay pasos de montaje que enseñar.
+    stepped: bool
     #: Lo que cambió esta versión respecto a la anterior.
     changes: Changes | None
     versions: tuple[VersionLine, ...]
@@ -292,6 +296,14 @@ def create_app(
             headers={"Content-Disposition": f'attachment; filename="{name}"'},
         )
 
+    @app.get("/api/projects/{identifier}/manual")
+    def project_manual(identifier: str, version: Version = None) -> Manual:
+        return planner.manual(identifier, version)
+
+    @app.get("/api/projects/{identifier}/steps/{step}")
+    def project_step(identifier: str, step: str, version: Version = None) -> Response:
+        return Response(planner.step(identifier, step, version), media_type="image/png")
+
     @app.get("/api/projects/{identifier}/shopping")
     def project_shopping(identifier: str, version: Version = None) -> ShoppingList:
         return planner.shopping(identifier, version)
@@ -346,6 +358,7 @@ def _whole(planner: Planner, saved: SavedProject) -> ProjectOut:
         note=saved.note,
         wired=wired(saved.project),
         listed=countable(saved.project),
+        stepped=bool(saved.project.steps) and coherent(saved.project),
         changes=planner.changes(saved),
         versions=planner.store.history(saved.id),
     )

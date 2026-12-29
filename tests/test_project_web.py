@@ -20,6 +20,7 @@ from partsmith.project.planner import Planner
 from partsmith.project.scene import Element, Scene, scene
 from partsmith.workshop import Workshop
 from test_api import client
+from test_building import CAMERA, ordered
 from test_planner import camera, distance_meter
 
 ARM = json.loads((Path(__file__).parent / "projects" / "robot-arm.json").read_text("utf-8"))
@@ -35,6 +36,24 @@ def test_the_shopping_list_of_a_project(web: TestClient, planner: Planner) -> No
     document["units"][0]["component"] = "ghost"
     for wrong in (document, IDEA):
         assert not web.get(f"/api/projects/{planner.start(wrong).saved.id}").json()["listed"]
+
+
+def test_the_steps_of_a_project(web: TestClient, planner: Planner) -> None:
+    document = ordered(camera(), *CAMERA)
+    good = planner.start(document).saved.id
+    assert web.get(f"/api/projects/{good}").json()["stepped"]
+    steps = web.get(f"/api/projects/{good}/manual").json()["steps"]
+    assert [step["id"] for step in steps] == ["s1", "s2", "s3", "s4"]
+    drawing = web.get(f"/api/projects/{good}/steps/s2")
+    assert drawing.headers["content-type"] == "image/png"
+    assert drawing.content.startswith(b"\x89PNG")
+    assert web.get(f"/api/projects/{good}/steps/s9").status_code == 422
+    broken = ordered(camera(), *CAMERA)
+    broken["units"][0]["component"] = "ghost"
+    for wrong in (camera() | {"steps": []}, broken):
+        name = planner.start(wrong).saved.id
+        assert not web.get(f"/api/projects/{name}").json()["stepped"]
+        assert web.get(f"/api/projects/{name}/manual").status_code == 422
 
 
 @pytest.fixture
