@@ -81,6 +81,10 @@ project lists: their holes and the way in for the head and the screwdriver. Cut 
 to be solid around the holes, long enough for the screw to grip. It takes the part to be below the
 component, in the frame of the component; if it is above, `drill("unit-id", above=True)`.
 
+Each cable of the body needs a way out of the part, or to the other component if it stays inside: a
+hole, a slot or an open side, starting where the wire leaves its component. The brief gives its
+diameter with insulation and the size of the plug that has to go through. Leave half a millimetre more.
+
 {components}
 """
 

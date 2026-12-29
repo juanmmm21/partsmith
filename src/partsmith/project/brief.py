@@ -13,15 +13,17 @@ from typing import Any, Literal
 
 import numpy as np
 
-from partsmith.catalog import SCREWS, Box, Component, ScrewName
+from partsmith.catalog import HOOK_UP_SOURCE, SCREWS, Box, Component, ScrewName, insulated_mm
 from partsmith.errors import ProjectError
 from partsmith.mesh import Floats
 from partsmith.models import (
     Into,
+    Lead,
     Model,
     Mounted,
     Mounting,
     Part,
+    PlugSize,
     Screwing,
     Seat,
     Severity,
@@ -103,8 +105,13 @@ class Cable(Model):
     #: Las articulaciones que lo doblan.
     crosses: tuple[str, ...] = ()
     awg: int
-    #: Solo el cobre: el aislante depende del cable que se compre.
-    copper_mm: float
+    #: Con su aislante, y de dónde sale la cifra.
+    outer_mm: float
+    outer_source: str
+    #: El enchufe de cada punta que lo lleva ya puesto: ancho, grueso y largo.
+    plugs: dict[str, PlugSize]
+    #: Las puntas que no se sueltan de su componente: el cable se enhebra por la otra.
+    attached: tuple[str, ...] = ()
     colour: str = ""
 
 
@@ -144,7 +151,8 @@ class Brief(Model):
 
 NOT_CHECKED = (
     "whether each component can be slid into its place and out again",
-    "whether there is a way through for the cables and their plugs",
+    "cables that cross the body without ending in it, several cables that share one hole, and "
+    "whether a plug fits in front of its connector",
     "whether the pocket of a nut stops it from turning, and any screw that does not say what it "
     "holds",
     "whether the part is strong enough",
@@ -169,7 +177,82 @@ def mounting_of(project: Project, body: str) -> Mounting:
             for fastener in chosen.fasteners
             if (job := screwing(project, chosen, fastener)) is not None
         ),
+        cables=leads(project, chosen),
     )
+
+
+def leads(project: Project, body: Body) -> tuple[Lead, ...]:
+    """Los cables con algún extremo en el cuerpo, juntando los que hacen el mismo camino."""
+    placed = {place.unit: placement(place.at, place.rotate) for place in body.holds}
+    pins = _pin_places(project)
+    sizes = {plug.id: plug.size for plug in project.plugs}
+
+    def place(end: End) -> Vec3 | None:
+        at = pins.get((end.unit, end.pin))
+        return None if at is None else _vec(moved(np.array(at), placed[end.unit]))
+
+    groups: dict[tuple[object, ...], list[tuple[Wire, End, End]]] = {}
+    for wire in project.wires:
+        near, far = wire.start, wire.end
+        if near.unit not in placed:
+            near, far = far, near
+        if near.unit not in placed:
+            continue
+        inside = far.unit in placed
+        if inside and near.unit > far.unit:
+            near, far = far, near
+        key = (near.unit, far.unit, _outer(wire), _threaded(near, far, sizes), inside)
+        groups.setdefault(key, []).append((wire, near, far))
+    found: list[Lead] = []
+    for group in groups.values():
+        wire, near, far = group[0]
+        inside = far.unit in placed
+        found.append(
+            Lead(
+                wires=tuple(one.id for one, _, _ in group),
+                unit=near.unit,
+                to=far.unit,
+                inside=inside,
+                starts=tuple(place(start) for _, start, _ in group),
+                stops=tuple(place(stop) for _, _, stop in group) if inside else (),
+                diameter=_outer(wire),
+                copper=round(min(one.copper_mm for one, _, _ in group), 3),
+                assumed=wire.outer_mm is None,
+                plugs=() if inside else _threaded(near, far, sizes),
+            )
+        )
+    return tuple(found)
+
+
+def _outer(wire: Wire) -> float:
+    return insulated_mm(wire.awg) if wire.outer_mm is None else wire.outer_mm.value
+
+
+def _threaded(near: End, far: End, sizes: dict[str, PlugSize]) -> tuple[PlugSize, ...]:
+    """Los enchufes por los que se puede enhebrar un cable, o ninguno si una punta va pelada.
+
+    Se mete por fuera la punta de dentro, o se saca la de fuera: vale la que se suelte.
+    """
+    free = [end for end in (near, far) if not end.attached]
+    if any(end.plug is None for end in free):
+        return ()
+    return tuple(sorted({sizes[end.plug] for end in free if end.plug is not None}))
+
+
+def _pin_places(project: Project) -> dict[tuple[str, str], Vec3]:
+    """Por dónde sale el cable de cada patilla que lo dice, en el sistema de su componente."""
+    places = {
+        (sheet.component, pin.name): pin.place.at
+        for sheet in project.datasheets
+        for pin in sheet.pins
+        if pin.place is not None
+    }
+    return {
+        (unit.id, pin): at
+        for unit in project.units
+        for (component, pin), at in places.items()
+        if component == unit.component
+    }
 
 
 def screwing(project: Project, body: Body, fastener: Fastener) -> Screwing | None:
@@ -402,14 +485,9 @@ def _joints(project: Project, body: Body) -> tuple[JointSide, ...]:
 def _cables(project: Project, body: Body) -> tuple[Cable, ...]:
     skeleton = Skeleton(project)
     holder = {place.unit: one.id for one in project.bodies for place in one.holds}
-    components = {unit.id: unit.component for unit in project.units}
     placed = {place.unit: placement(place.at, place.rotate) for place in body.holds}
-    pins = {
-        (sheet.component, pin.name): pin.place.at
-        for sheet in project.datasheets
-        for pin in sheet.pins
-        if pin.place is not None
-    }
+    pins = _pin_places(project)
+    sizes = {plug.id: plug.size for plug in project.plugs}
 
     def path(wire: Wire) -> tuple[Literal["inside", "leaves", "passes"] | None, tuple[str, ...]]:
         here = [end.unit in placed for end in (wire.start, wire.end)]
@@ -429,7 +507,7 @@ def _cables(project: Project, body: Body) -> tuple[Cable, ...]:
     def places(ends: Iterable[End]) -> dict[str, Vec3]:
         found: dict[str, Vec3] = {}
         for end in ends:
-            at = pins.get((components[end.unit], end.pin))
+            at = pins.get((end.unit, end.pin))
             if end.unit in placed and at is not None:
                 pose = _to_script(body) @ placed[end.unit]
                 found[_name(end)] = _vec(moved(np.array(at), pose))
@@ -438,6 +516,7 @@ def _cables(project: Project, body: Body) -> tuple[Cable, ...]:
     cables: list[Cable] = []
     for wire in project.wires:
         how, crossed = path(wire)
+        ends = (wire.start, wire.end)
         if how is not None:
             cables.append(
                 Cable(
@@ -445,10 +524,13 @@ def _cables(project: Project, body: Body) -> tuple[Cable, ...]:
                     path=how,
                     start=_name(wire.start),
                     end=_name(wire.end),
-                    places=places((wire.start, wire.end)),
+                    places=places(ends),
                     crosses=crossed,
                     awg=wire.awg,
-                    copper_mm=round(wire.copper_mm, 2),
+                    outer_mm=_outer(wire),
+                    outer_source=HOOK_UP_SOURCE if wire.outer_mm is None else wire.outer_mm.source,
+                    plugs={_name(end): sizes[end.plug] for end in ends if end.plug is not None},
+                    attached=tuple(_name(end) for end in ends if end.attached),
                     colour=wire.colour,
                 )
             )
@@ -505,7 +587,8 @@ def check_parts(project: Project, find: Callable[[str], Part | None]) -> list[Is
                 )
                 issues.append(_issue(Severity.NOTE, message, body.id))
             continue
-        if _carried(made_for) != _carried(mounting_of(project, body.id)):
+        now = mounting_of(project, body.id)
+        if _carried(made_for) != _carried(now):
             message = (
                 f"what {body.id} carries has changed since its part was measured: make it again"
             )
@@ -514,6 +597,12 @@ def check_parts(project: Project, find: Callable[[str], Part | None]) -> list[Is
             where = ", ".join(f"{value:g}" for value in seat(part))
             message = f"the part of {body.id} is not where it was measured: part_at is ({where})"
             issues.append(_issue(Severity.WARNING, message, body.id))
+        if now.cables and set(now.cables) - set(made_for.cables):
+            message = (
+                f"the cables of {body.id} have changed since its part was measured: make it again "
+                "to see that they still have a way out"
+            )
+            issues.append(_issue(Severity.WARNING, message, body.id, Stage.WIRING))
     return issues
 
 
@@ -524,5 +613,5 @@ def _carried(mounting: Mounting) -> object:
     return mounting.rotate, units, mounting.screws
 
 
-def _issue(severity: Severity, message: str, about: str) -> Issue:
-    return Issue(stage=Stage.ASSEMBLY, severity=severity, message=message, about=(about,))
+def _issue(severity: Severity, message: str, about: str, stage: Stage = Stage.ASSEMBLY) -> Issue:
+    return Issue(stage=stage, severity=severity, message=message, about=(about,))

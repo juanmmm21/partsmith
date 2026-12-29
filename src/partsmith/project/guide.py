@@ -39,9 +39,10 @@ with or without motors.
    draws in. In the script, `mounted("unit-id")`, `room()` and `drill("unit-or-joint-id")` from
    partsmith.kit are already in that frame.
    Call partsmith_make with `project_id` and `body_id`: the part is measured against what the body
-   holds, where the project puts it, whatever the script says. Send its `put_in_project` as the
-   `put` of partsmith_project_change. If you move a component or change its screws later, make the
-   part again.
+   holds, where the project puts it, whatever the script says. It also needs a way out for each cable,
+   so wire the body (step 6) before making its part. Send its `put_in_project` as the
+   `put` of partsmith_project_change. If you move a component, or change its
+   screws or cables later, make the part again.
 6. **Wire it.** List in the datasheets every pin you use, with its voltages, and then one wire per
    conductor, including the supply and every ground. Nothing is checked until there is one wire.
    Give `max_ma` for the supply and each connector, and `peak_ma` for whatever takes current: the
@@ -96,6 +97,12 @@ Low voltage only, from a bought power supply. No mains wiring and no home-made l
   a linear regulator.
 - `place` is where the wire leaves the component, in the frame of its measurements, with its source.
   Without it, the pin may be anywhere in the component.
+- `outer_mm` is the diameter of a wire with its insulation. Without it, a common wire of that gauge is
+  counted.
+- `plugs` are the plugs a cable already has when it is threaded: `size` is width, thickness and length,
+  the last one along the cable. An end names its `plug`, and `attached` means that the cable does not
+  come off that component, like the lead of a servo. Leave `plug` out if you crimp or solder that end
+  after threading it: then only the wire has to fit through the part.
 - `bus` marks a pin made to share its line, as in I2C, SPI or a servo chain.
 - `through` names another pin of the same component joined to it inside, with nothing in between: the
   output of a servo chain, a 5 V pin that comes straight from the USB port, or a switch.

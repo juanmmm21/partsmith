@@ -300,8 +300,9 @@ def create_server(workshop: Workshop | None = None) -> MCPServer:
     @server.tool(name="partsmith_project_brief", annotations=_READ)
     async def project_brief(project_id: str, body_id: str, version: int | None = None) -> Brief:
         """What the project has already decided about the part of one body, in the frame its script
-        draws in: room, components, screws with their holes, shafts, joints and cables. Read it
-        before writing the part, then call partsmith_make with the same project_id and body_id."""
+        draws in: room, components, screws with their holes, shafts, joints, and cables with
+        their plugs. Read it before writing the part, then call partsmith_make with the same
+        project_id and body_id."""
         return await run(lambda: planner.brief(project_id, body_id, version))
 
     @server.tool(name="partsmith_project_restore", annotations=_ADD)
