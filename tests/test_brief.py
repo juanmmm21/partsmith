@@ -142,7 +142,7 @@ def test_cables_that_stay_leave_or_pass_through() -> None:
     }
     signal = head.cables[-1]
     assert (signal.start, signal.end) == ("camera IO14", "pan-servo signal")
-    assert (signal.awg, signal.copper_mm, signal.colour) == (26, 0.4, "orange")
+    assert (signal.awg, signal.outer_mm, signal.colour) == (26, 1.3, "orange")
     # El codo se alimenta desde la base: sus cables cruzan el giratorio sin tener nada en él.
     project = Project.model_validate(arm())
     turntable = cables(brief(project, "turntable"))
