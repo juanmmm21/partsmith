@@ -69,6 +69,7 @@ def expect(p):
 | One closed solid | The shape is valid and is a single body |
 | Size and holes | Measured on the solid and compared with `expect` |
 | Components | The real volume of the component is placed in the part: it must not collide or float, and its screw holes must line up |
+| Screws | In the part of a project: each screw has its hole, with the right diameter, grips without hitting the bottom, and there is room for its head and a screwdriver |
 | Print volume | Fits a Bambu Lab A1, 256 × 256 × 256 mm |
 | Wall thickness | Rays cast through the mesh. Under 0.8 mm is an error |
 | Overhangs | Faces past 45° and bridges over 25 mm are flagged as needing supports |
@@ -161,7 +162,9 @@ partsmith checks five things:
 
 Once there are wires, the project has a wiring diagram, drawn from the same pins and wires that are checked. Each component is a box with its pins, and each wire is one line with its own number, its colour and a thickness that follows its gauge. A list says where each number goes, and what to cut: colour, gauge and length. Where grounds or supplies would cover the drawing, they are cut short and carry the same number at both ends.
 
-When it is time to make the part of a body, partsmith gives the assistant a brief: the room it has, each component with its screw holes and shaft, the joints and the cables, all in the frame the part is drawn in. The part is then measured against what the project says, wherever the script claims things are. If a component moves later, the project says that its part has to be made again.
+When it is time to make the part of a body, partsmith gives the assistant a brief: the room it has, each component with its screw holes and shaft, the screws, the joints and the cables, all in the frame the part is drawn in. The part is then measured against what the project says, wherever the script claims things are. If a component moves or its screws change later, the project says that its part has to be made again.
+
+Screws say what they hold: a component, or the horn of the motor that moves the part. Before there is a part, partsmith checks that they suit the holes of the component. On the finished part it checks that each one finds its hole and that its length works out: enough thread in the plastic, the insert, the nut or the component, without reaching the bottom. A horn can be put on at any angle, so its holes are matched to the part turned as needed.
 
 Loads, the path each cable takes, firmware, shopping and assembly steps can be written down, but partsmith does not verify them, and says so in every answer.
 
@@ -251,7 +254,7 @@ src/partsmith/
   contract.py       reads PARAMS without running the script
   sandbox.py        the bubblewrap box
   stages/           what runs inside it: build, then inspect
-  inspection.py     the checks, with mesh.py and overhangs.py
+  inspection.py     the checks, with mesh.py, overhangs.py and screws.py
   render.py         the preview image
   catalog.py        components and screws, with their sources
   kit.py            what a script may import
