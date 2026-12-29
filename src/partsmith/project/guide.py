@@ -35,8 +35,10 @@ with or without motors.
 5. **Make the parts** one by one with partsmith_make. Then put the part identifier in `part` and
    empty `space` (`"space": []`). Parts are kept lying on the print bed with their lowest point at
    z = 0: `part_at` and `part_rotate` bring them to their place in the body.
-6. **Wires, firmware, offers, steps and trials.** Prices come from pages you have opened, with the
-   date. The first trials are done without power.
+6. **Wire it.** List in the datasheets every pin you use, with its voltages, and then one wire per
+   conductor, including the supply and every ground. Nothing is checked until there is one wire.
+7. **Firmware, offers, steps and trials.** Prices come from pages you have opened, with the date.
+   The first trials are done without power.
 
 Send small changes with partsmith_project_change instead of the whole document.
 
@@ -61,6 +63,16 @@ Low voltage only, from a bought power supply. No mains wiring and no home-made l
 - Touching is fine. Overlapping is not, except a component inside the `space` of its own body.
 - `tip` is the point the machine works with. With `"measure": "reach"`, a goal is compared with the
   distance from the axis of `measured_from` to that point.
+- `low_volts` and `high_volts` are what a `power-out` or `output` pin gives, and what any other pin
+  takes: for an input, what it reads as high and the most it stands. `drives_volts` is what a
+  `bidirectional` pin gives when it sends.
+- `pwm` on an input means it needs PWM; on other pins, that they can give it. `analog` on an output
+  means its signal is analog; on other pins, that they can read one.
+- `bus` marks a pin made to share its line, as in I2C, SPI or a servo chain.
+- `through` names another pin of the same component joined to it inside, with nothing in between: the
+  output of a servo chain, a 5 V pin that comes straight from the USB port, or a switch.
+- `passive` is a terminal that neither feeds nor sends: resistors, buttons, a bare motor or pump. What
+  is behind one without `through` is not checked.
 - `loose` units, such as a power brick on the floor, are held by nothing.
 """
 

@@ -14,6 +14,7 @@ from partsmith.models import Severity
 from partsmith.project.assembly import assemble
 from partsmith.project.coherence import check_coherence, known_components
 from partsmith.project.models import ActuatorSheet, Datasheet, PinSheet, Project
+from partsmith.project.wiring import check_wiring
 
 ARM = Path(__file__).parent / "projects" / "robot-arm.json"
 GRAVITY = 9.81
@@ -131,3 +132,16 @@ def test_the_volumes_measure_what_the_drawings_say(
     assert known.size == pytest.approx(size, abs=0.02)
     box = known.solid().val().BoundingBox()
     assert (box.xlen, box.ylen, box.zlen) == pytest.approx(size, abs=0.02)
+
+
+def test_the_servos_hang_from_the_supply_through_the_board(arm: Project) -> None:
+    result = check_wiring(arm)
+    serious = [i for i in result.issues if i.severity in (Severity.ERROR, Severity.WARNING)]
+    assert [issue.message for issue in serious] == [
+        "supply +12V may give up to 12.36 V and board VIN+ takes 12 V at most"
+    ]
+    # Una línea de 12 V, una masa y un bus, por muchos cables que lleven.
+    assert sorted(line.kind for line in result.lines) == ["ground", "power", "signal"]
+    (power,) = [line for line in result.lines if line.kind == "power"]
+    assert power.volts == pytest.approx((11.64, 12.36))
+    assert {end.unit for end in power.ends} == {unit.id for unit in arm.units}

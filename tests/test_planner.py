@@ -55,6 +55,105 @@ def distance_meter() -> dict[str, Any]:
     }
 
 
+def figure(value: float, spread: float = 0) -> dict[str, Any]:
+    return {"value": value, "spread": spread, "trust": "typical", "source": "usual value"}
+
+
+def wired_meter() -> dict[str, Any]:
+    """El medidor con su cable USB. El eco sale a 5 V y la placa aguanta 3,6: va un adaptador."""
+    gpio = {
+        "role": "bidirectional",
+        "low_volts": figure(2),
+        "high_volts": figure(3.6),
+        "drives_volts": figure(3.3),
+    }
+    ground = {"name": "GND", "role": "ground"}
+    document = distance_meter()
+    document["components"] = [
+        {
+            "id": component,
+            "title": title,
+            "kind": kind,
+            "frame": "length along X",
+            "solids": [{"kind": "box", "at": [0, 0, 0], "size": size}],
+            "trust": "typical",
+            "source": "usual size",
+            "approximate": "all of it",
+        }
+        for component, title, kind, size in (
+            ("usb-charger", "USB charger", "supply", [40, 40, 25]),
+            ("level-shifter", "Level shifter", "other", [14, 12, 3]),
+        )
+    ]
+    document["units"] += [
+        {"id": "charger", "component": "usb-charger", "purpose": "feeds it all", "loose": True},
+        {"id": "shifter", "component": "level-shifter", "purpose": "lowers the echo"},
+    ]
+    document["bodies"][0]["holds"].append({"unit": "shifter", "at": [0, -12, 19]})
+    document["datasheets"] = [
+        {"component": component, "title": component, "mass_g": figure(5), "pins": pins}
+        for component, pins in {
+            "usb-charger": [
+                {"name": "5V", "role": "power-out", "low_volts": figure(5, 0.25)},
+                ground,
+            ],
+            "raspberry-pi-pico": [
+                {
+                    "name": "USB",
+                    "role": "power-in",
+                    "low_volts": figure(4.5),
+                    "high_volts": figure(5.5),
+                },
+                {"name": "VBUS", "role": "power-out", "through": "USB"},
+                {"name": "GP2", **gpio},
+                {"name": "GP3", **gpio},
+                ground,
+            ],
+            "hc-sr04": [
+                {
+                    "name": "VCC",
+                    "role": "power-in",
+                    "low_volts": figure(4.5),
+                    "high_volts": figure(5.5),
+                },
+                {
+                    "name": "Trig",
+                    "role": "input",
+                    "low_volts": figure(2),
+                    "high_volts": figure(5.5),
+                },
+                {"name": "Echo", "role": "output", "low_volts": figure(5)},
+                ground,
+            ],
+            "level-shifter": [
+                {"name": "in", "role": "input", "low_volts": figure(2), "high_volts": figure(5.5)},
+                {"name": "out", "role": "output", "low_volts": figure(3.3)},
+                ground,
+            ],
+        }.items()
+    ]
+    document["wires"] = [
+        wire(name, start, end)
+        for name, start, end in (
+            ("usb", "charger 5V", "board USB"),
+            ("usb-gnd", "charger GND", "board GND"),
+            ("sonar-5v", "board VBUS", "sonar VCC"),
+            ("sonar-gnd", "board GND", "sonar GND"),
+            ("shifter-gnd", "board GND", "shifter GND"),
+            ("trigger", "board GP2", "sonar Trig"),
+            ("echo-5v", "sonar Echo", "shifter in"),
+            ("echo", "shifter out", "board GP3"),
+        )
+    ]
+    return document
+
+
+def wire(name: str, start: str, end: str) -> dict[str, Any]:
+    """Un cable de «unidad patilla» a «unidad patilla»."""
+    ends = [dict(zip(("unit", "pin"), one.split(" ", 1), strict=True)) for one in (start, end)]
+    return {"id": name, "start": ends[0], "end": ends[1], "length": 100, "awg": 24}
+
+
 @pytest.fixture
 def planner(tmp_path: Path) -> Planner:
     return Planner(Store(tmp_path))
@@ -73,16 +172,28 @@ def test_a_project_starts_with_an_idea_and_a_question(planner: Planner) -> None:
     assert (kept.ask, kept.answer) == ("How many plants?", "3")
 
 
-@pytest.mark.parametrize("document", [camera(), distance_meter()], ids=["camera", "tank"])
+@pytest.mark.parametrize("document", [camera(), wired_meter()], ids=["camera", "tank"])
 def test_different_projects_are_checked_the_same_way(
     planner: Planner, document: dict[str, Any]
 ) -> None:
     review = planner.start(document).review
     assert review.ok, review.issues
-    assert review.checked == (Stage.COHERENCE, Stage.ASSEMBLY)
+    assert review.checked == (Stage.COHERENCE, Stage.ASSEMBLY, Stage.WIRING)
     # Lo que aún no se comprueba se dice siempre.
     assert set(review.checked) | set(review.not_checked) == set(Stage)
     assert Stage.POWER in review.not_checked
+
+
+def test_wires_are_not_called_checked_until_there_are_some(planner: Planner) -> None:
+    started = planner.start(distance_meter())
+    assert started.review.checked == (Stage.COHERENCE, Stage.ASSEMBLY)
+    assert Stage.WIRING in started.review.not_checked
+    plan = wired_meter()
+    # Los cables no esperan a que haya cuerpos donde ponerlos.
+    flat = planner.start(plan | {"bodies": []}).review
+    assert flat.checked == (Stage.COHERENCE, Stage.WIRING)
+    plan["wires"][0]["end"]["pin"] = "ghost"
+    assert planner.start(plan).review.checked == (Stage.COHERENCE,)
 
 
 def test_a_change_says_what_is_different_and_what_it_breaks(planner: Planner) -> None:

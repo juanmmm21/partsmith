@@ -7,14 +7,31 @@
   "questions": [
     { "id": "place", "ask": "Will it stand on a shelf or hang on a wall?", "fallback": "on a shelf" }
   ],
+  "components": [
+    {
+      "id": "gst18a05",
+      "title": "Mean Well GST18A05-P1J, 5 V 3 A adaptor",
+      "kind": "supply",
+      "frame": "length along X, lying on its large face, output cable at one end",
+      "solids": [{ "kind": "box", "at": [0, 0, 0], "size": [93, 54, 36] }],
+      "trust": "datasheet",
+      "source": "Mean Well GST18A specification of 2025-01-10",
+      "approximate": "the cables and the mains plug are not included"
+    }
+  ],
   "datasheets": [
     {
       "component": "sg90",
       "title": "SG90 micro servo",
       "mass_g": { "value": 9, "trust": "typical", "source": "figure repeated by distributors" },
       "pins": [
-        { "name": "signal", "role": "input" },
-        { "name": "vcc", "role": "power-in" },
+        { "name": "signal", "role": "input", "pwm": true },
+        {
+          "name": "vcc",
+          "role": "power-in",
+          "low_volts": { "value": 4.8, "trust": "datasheet", "source": "Luxorparts SG90 datasheet" },
+          "high_volts": { "value": 6, "trust": "datasheet", "source": "Luxorparts SG90 datasheet" }
+        },
         { "name": "gnd", "role": "ground" }
       ],
       "actuator": {
@@ -23,11 +40,50 @@
         "speed": { "value": 600, "trust": "typical", "source": "0.1 s per 60°, figure repeated by distributors" },
         "travel": { "value": 180, "trust": "typical", "source": "figure repeated by distributors" }
       }
+    },
+    {
+      "component": "esp32-cam",
+      "title": "ESP32-CAM",
+      "mass_g": { "value": 10, "trust": "typical", "source": "Arducam ESP32-CAM guide" },
+      "pins": [
+        {
+          "name": "5V",
+          "role": "power-in",
+          "low_volts": { "value": 4.75, "trust": "typical", "source": "SunFounder ESP32-CAM page" },
+          "high_volts": { "value": 5.25, "trust": "typical", "source": "SunFounder ESP32-CAM page" }
+        },
+        { "name": "GND", "role": "ground" },
+        {
+          "name": "IO14",
+          "role": "bidirectional",
+          "pwm": true,
+          "low_volts": { "value": 2.475, "trust": "datasheet", "source": "ESP32 datasheet, 0.75 × VDD at 3.3 V" },
+          "high_volts": { "value": 3.6, "trust": "datasheet", "source": "ESP32 datasheet, VDD + 0.3 V at 3.3 V" },
+          "drives_volts": { "value": 3.3, "trust": "typical", "source": "its supply; the ESP32 datasheet only promises 0.8 × VDD" },
+          "caution": "it is also the clock of the memory card: leave the card out"
+        }
+      ]
+    },
+    {
+      "component": "gst18a05",
+      "title": "Mean Well GST18A05-P1J",
+      "mass_g": { "value": 209, "trust": "datasheet", "source": "Mean Well GST18A specification of 2025-01-10" },
+      "pins": [
+        {
+          "name": "+5V",
+          "role": "power-out",
+          "low_volts": { "value": 4.75, "trust": "datasheet", "source": "Mean Well GST18A specification of 2025-01-10, 5 V ±5 %" },
+          "high_volts": { "value": 5.25, "trust": "datasheet", "source": "Mean Well GST18A specification of 2025-01-10, 5 V ±5 %" },
+          "max_ma": { "value": 3000, "trust": "datasheet", "source": "Mean Well GST18A specification of 2025-01-10" }
+        },
+        { "name": "GND", "role": "ground" }
+      ]
     }
   ],
   "units": [
     { "id": "pan-servo", "component": "sg90", "purpose": "turns the camera" },
-    { "id": "camera", "component": "esp32-cam", "purpose": "takes the picture and serves the page" }
+    { "id": "camera", "component": "esp32-cam", "purpose": "takes the picture and serves the page" },
+    { "id": "supply", "component": "gst18a05", "purpose": "feeds the board and the servo", "loose": true }
   ],
   "bodies": [
     {
@@ -56,5 +112,12 @@
       "high": 90,
       "actuator": "pan-servo"
     }
+  ],
+  "wires": [
+    { "id": "supply-camera", "start": { "unit": "supply", "pin": "+5V" }, "end": { "unit": "camera", "pin": "5V" }, "length": 1200, "awg": 16, "colour": "red" },
+    { "id": "supply-camera-gnd", "start": { "unit": "supply", "pin": "GND" }, "end": { "unit": "camera", "pin": "GND" }, "length": 1200, "awg": 16, "colour": "black" },
+    { "id": "supply-servo", "start": { "unit": "supply", "pin": "+5V" }, "end": { "unit": "pan-servo", "pin": "vcc" }, "length": 1200, "awg": 16, "colour": "red" },
+    { "id": "supply-servo-gnd", "start": { "unit": "supply", "pin": "GND" }, "end": { "unit": "pan-servo", "pin": "gnd" }, "length": 1200, "awg": 16, "colour": "brown" },
+    { "id": "pan-signal", "start": { "unit": "camera", "pin": "IO14" }, "end": { "unit": "pan-servo", "pin": "signal" }, "length": 150, "awg": 26, "colour": "orange" }
   ]
 }

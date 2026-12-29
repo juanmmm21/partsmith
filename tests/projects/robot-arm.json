@@ -428,7 +428,8 @@
         {
           "name": "A DATA",
           "role": "bidirectional",
-          "caution": "half-duplex serial bus at 1 Mbps shared by every servo; each one needs its own ID"
+          "caution": "half-duplex serial bus at 1 Mbps shared by every servo; each one needs its own ID",
+          "bus": true
         },
         {
           "name": "B GND",
@@ -437,26 +438,19 @@
         {
           "name": "B VCC",
           "role": "power-out",
-          "low_volts": {
-            "value": 6,
-            "trust": "datasheet",
-            "source": "Waveshare ST3215 documentation, 12 V column (docs.waveshare.com/ST3215_Servo)"
-          },
-          "high_volts": {
-            "value": 12.6,
-            "trust": "datasheet",
-            "source": "Waveshare ST3215 documentation, 12 V column (docs.waveshare.com/ST3215_Servo)"
-          },
           "max_ma": {
             "value": 3000,
             "trust": "typical",
             "source": "Molex rates its 5263/5264 terminals at 3 A with AWG 22 wire, as listed by distributors"
-          }
+          },
+          "through": "A VCC"
         },
         {
           "name": "B DATA",
           "role": "bidirectional",
-          "caution": "half-duplex serial bus at 1 Mbps shared by every servo; each one needs its own ID"
+          "caution": "half-duplex serial bus at 1 Mbps shared by every servo; each one needs its own ID",
+          "bus": true,
+          "through": "A DATA"
         }
       ],
       "actuator": {
@@ -538,12 +532,14 @@
             "trust": "typical",
             "source": "Molex rates its 5263/5264 terminals at 3 A with AWG 22 wire, as listed by distributors"
           },
-          "caution": "straight from the power jack: the board does not regulate or limit it"
+          "caution": "straight from the power jack: the board does not regulate or limit it",
+          "through": "VIN+"
         },
         {
           "name": "S1 DATA",
           "role": "bidirectional",
-          "caution": "driven by GPIO18 (receive) and GPIO19 (transmit) through a half-duplex buffer; both bus connectors share it"
+          "caution": "driven by GPIO18 (receive) and GPIO19 (transmit) through a half-duplex buffer; both bus connectors share it",
+          "bus": true
         },
         {
           "name": "S2 GND",
@@ -557,12 +553,15 @@
             "trust": "typical",
             "source": "Molex rates its 5263/5264 terminals at 3 A with AWG 22 wire, as listed by distributors"
           },
-          "caution": "straight from the power jack: the board does not regulate or limit it"
+          "caution": "straight from the power jack: the board does not regulate or limit it",
+          "through": "VIN+"
         },
         {
           "name": "S2 DATA",
           "role": "bidirectional",
-          "caution": "driven by GPIO18 (receive) and GPIO19 (transmit) through a half-duplex buffer; both bus connectors share it"
+          "caution": "driven by GPIO18 (receive) and GPIO19 (transmit) through a half-duplex buffer; both bus connectors share it",
+          "bus": true,
+          "through": "S1 DATA"
         }
       ]
     },
@@ -1148,5 +1147,245 @@
       0
     ],
     "measured_from": "shoulder"
-  }
+  },
+  "wires": [
+    {
+      "id": "supply-plus",
+      "start": {
+        "unit": "supply",
+        "pin": "+12V"
+      },
+      "end": {
+        "unit": "board",
+        "pin": "VIN+"
+      },
+      "length": 1000,
+      "awg": 16,
+      "colour": "red"
+    },
+    {
+      "id": "supply-minus",
+      "start": {
+        "unit": "supply",
+        "pin": "GND"
+      },
+      "end": {
+        "unit": "board",
+        "pin": "VIN-"
+      },
+      "length": 1000,
+      "awg": 16,
+      "colour": "black"
+    },
+    {
+      "id": "base-gnd",
+      "start": {
+        "unit": "board",
+        "pin": "S1 GND"
+      },
+      "end": {
+        "unit": "base-servo",
+        "pin": "A GND"
+      },
+      "length": 150,
+      "awg": 22,
+      "colour": "black"
+    },
+    {
+      "id": "base-vcc",
+      "start": {
+        "unit": "board",
+        "pin": "S1 VCC"
+      },
+      "end": {
+        "unit": "base-servo",
+        "pin": "A VCC"
+      },
+      "length": 150,
+      "awg": 22,
+      "colour": "red"
+    },
+    {
+      "id": "base-data",
+      "start": {
+        "unit": "board",
+        "pin": "S1 DATA"
+      },
+      "end": {
+        "unit": "base-servo",
+        "pin": "A DATA"
+      },
+      "length": 150,
+      "awg": 22,
+      "colour": "yellow"
+    },
+    {
+      "id": "shoulder-gnd",
+      "start": {
+        "unit": "base-servo",
+        "pin": "B GND"
+      },
+      "end": {
+        "unit": "shoulder-servo",
+        "pin": "A GND"
+      },
+      "length": 200,
+      "awg": 22,
+      "colour": "black"
+    },
+    {
+      "id": "shoulder-vcc",
+      "start": {
+        "unit": "base-servo",
+        "pin": "B VCC"
+      },
+      "end": {
+        "unit": "shoulder-servo",
+        "pin": "A VCC"
+      },
+      "length": 200,
+      "awg": 22,
+      "colour": "red"
+    },
+    {
+      "id": "shoulder-data",
+      "start": {
+        "unit": "base-servo",
+        "pin": "B DATA"
+      },
+      "end": {
+        "unit": "shoulder-servo",
+        "pin": "A DATA"
+      },
+      "length": 200,
+      "awg": 22,
+      "colour": "yellow"
+    },
+    {
+      "id": "elbow-gnd",
+      "start": {
+        "unit": "board",
+        "pin": "S2 GND"
+      },
+      "end": {
+        "unit": "elbow-servo",
+        "pin": "A GND"
+      },
+      "length": 400,
+      "awg": 22,
+      "colour": "black"
+    },
+    {
+      "id": "elbow-vcc",
+      "start": {
+        "unit": "board",
+        "pin": "S2 VCC"
+      },
+      "end": {
+        "unit": "elbow-servo",
+        "pin": "A VCC"
+      },
+      "length": 400,
+      "awg": 22,
+      "colour": "red"
+    },
+    {
+      "id": "elbow-data",
+      "start": {
+        "unit": "board",
+        "pin": "S2 DATA"
+      },
+      "end": {
+        "unit": "elbow-servo",
+        "pin": "A DATA"
+      },
+      "length": 400,
+      "awg": 22,
+      "colour": "yellow"
+    },
+    {
+      "id": "wrist-gnd",
+      "start": {
+        "unit": "elbow-servo",
+        "pin": "B GND"
+      },
+      "end": {
+        "unit": "wrist-servo",
+        "pin": "A GND"
+      },
+      "length": 200,
+      "awg": 22,
+      "colour": "black"
+    },
+    {
+      "id": "wrist-vcc",
+      "start": {
+        "unit": "elbow-servo",
+        "pin": "B VCC"
+      },
+      "end": {
+        "unit": "wrist-servo",
+        "pin": "A VCC"
+      },
+      "length": 200,
+      "awg": 22,
+      "colour": "red"
+    },
+    {
+      "id": "wrist-data",
+      "start": {
+        "unit": "elbow-servo",
+        "pin": "B DATA"
+      },
+      "end": {
+        "unit": "wrist-servo",
+        "pin": "A DATA"
+      },
+      "length": 200,
+      "awg": 22,
+      "colour": "yellow"
+    },
+    {
+      "id": "gripper-gnd",
+      "start": {
+        "unit": "wrist-servo",
+        "pin": "B GND"
+      },
+      "end": {
+        "unit": "gripper-servo",
+        "pin": "A GND"
+      },
+      "length": 200,
+      "awg": 22,
+      "colour": "black"
+    },
+    {
+      "id": "gripper-vcc",
+      "start": {
+        "unit": "wrist-servo",
+        "pin": "B VCC"
+      },
+      "end": {
+        "unit": "gripper-servo",
+        "pin": "A VCC"
+      },
+      "length": 200,
+      "awg": 22,
+      "colour": "red"
+    },
+    {
+      "id": "gripper-data",
+      "start": {
+        "unit": "wrist-servo",
+        "pin": "B DATA"
+      },
+      "end": {
+        "unit": "gripper-servo",
+        "pin": "A DATA"
+      },
+      "length": 200,
+      "awg": 22,
+      "colour": "yellow"
+    }
+  ]
 }

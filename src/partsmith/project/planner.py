@@ -19,6 +19,7 @@ from partsmith.project.models import Issue, Project, Stage
 from partsmith.project.scene import Scene, scene
 from partsmith.project.stages import outdated
 from partsmith.project.store import ProjectStore, SavedProject
+from partsmith.project.wiring import check_wiring
 from partsmith.store import Store
 
 #: Por qué campo se reconoce cada entrada de una lista.
@@ -35,8 +36,6 @@ KEYS: Mapping[str, str] = {
     "steps": "id",
     "trials": "id",
 }
-#: Las etapas que ya se comprueban. Las demás se nombran siempre como pendientes.
-CHECKED = (Stage.COHERENCE, Stage.ASSEMBLY)
 
 
 class Review(Model):
@@ -101,18 +100,23 @@ class Planner:
 
     def review(self, project: Project) -> Review:
         issues = tuple(check_coherence(project))
-        done: tuple[Stage, ...] = (Stage.COHERENCE,)
+        done = [Stage.COHERENCE]
         reach = None
-        # Sin coherencia, lo demás mediría otra cosa. Sin cuerpos no hay nada que montar.
-        if project.bodies and not _wrong(issues):
+        # Sin coherencia, lo demás mediría otra cosa. Una etapa sin nada que mirar no se da por
+        # comprobada: sin cuerpos no hay montaje, y sin cables no hay cableado.
+        coherent = not _wrong(issues)
+        if coherent and project.bodies:
             assembly = assemble(project, stored_meshes(self._parts))
             issues += assembly.issues
             reach = assembly.reach_mm
-            done = CHECKED
+            done.append(Stage.ASSEMBLY)
+        if coherent and project.wires:
+            issues += check_wiring(project).issues
+            done.append(Stage.WIRING)
         return Review(
             ok=not _wrong(issues),
             issues=issues,
-            checked=done,
+            checked=tuple(done),
             not_checked=tuple(stage for stage in Stage if stage not in done),
             reach_mm=None if reach is None else round(reach, 1),
         )
