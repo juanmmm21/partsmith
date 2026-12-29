@@ -55,6 +55,10 @@ def start_angle(joint: Joint) -> float:
     return min(max(0.0, joint.low), joint.high)
 
 
+def pose_text(angles: Angles) -> str:
+    return ", ".join(f"{name} at {angle:.0f}°" for name, angle in angles.items())
+
+
 class Skeleton:
     def __init__(self, project: Project) -> None:
         self.joints = {joint.id: joint for joint in project.joints}

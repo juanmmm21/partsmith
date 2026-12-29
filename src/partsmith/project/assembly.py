@@ -30,7 +30,14 @@ from partsmith.project.collisions import (
     shape_mesh,
     shrunk,
 )
-from partsmith.project.kinematics import Skeleton, moved, placement, start_angle, unit_axis
+from partsmith.project.kinematics import (
+    Skeleton,
+    moved,
+    placement,
+    pose_text,
+    start_angle,
+    unit_axis,
+)
 from partsmith.project.models import Body, Issue, Joint, Project, Stage
 from partsmith.store import Store
 
@@ -115,10 +122,6 @@ def _issue(
 
 def _error(message: str, *about: str, angles: Mapping[str, float] | None = None) -> Issue:
     return _issue(Severity.ERROR, message, *about, angles=angles)
-
-
-def _pose_text(angles: Mapping[str, float]) -> str:
-    return ", ".join(f"{name} at {angle:.0f}°" for name, angle in angles.items())
 
 
 class _Assembler:
@@ -286,7 +289,7 @@ class _Assembler:
         pair = self._pairs[first, second]
         if pair.overlaps({}):
             start = {joint.id: start_angle(joint) for joint in pair.moving}
-            where = f" with {_pose_text(start)}" if start else ""
+            where = f" with {pose_text(start)}" if start else ""
             self._issues.append(
                 _error(
                     f"{self._who(first, second, start)} take the same place{where}, "
@@ -322,7 +325,7 @@ class _Assembler:
                     _issue(
                         Severity.WARNING,
                         f"{self._who(first, second, found.angles)} can hit each other, for "
-                        f"example with {_pose_text(found.angles)}: the firmware has to avoid it",
+                        f"example with {pose_text(found.angles)}: the firmware has to avoid it",
                         first,
                         second,
                         angles=found.angles,
@@ -343,7 +346,7 @@ class _Assembler:
                     _issue(
                         Severity.WARNING,
                         f"{first} and {second} pass too close to be sure they never touch: "
-                        f"{found.gap:.1f} mm with {_pose_text(found.angles)}",
+                        f"{found.gap:.1f} mm with {pose_text(found.angles)}",
                         first,
                         second,
                         angles=found.angles,
@@ -370,7 +373,7 @@ class _Assembler:
         free = next((pose for pose in poses if self._free(pose)), None)
         # Si algo ya se toca parado, todas las posturas chocan y repetirlo aquí no ayuda.
         if free is None and self._free({}):
-            stretched = f" ({_pose_text(angles)})" if angles else ""
+            stretched = f" ({pose_text(angles)})" if angles else ""
             self._issues.append(
                 _error(
                     f"the arm cannot stretch out without hitting itself{stretched}",
