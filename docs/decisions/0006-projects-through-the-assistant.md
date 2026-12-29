@@ -11,6 +11,7 @@ The document of ADR 0003 was only useful to the tests. Someone has to be able to
 - **Every change is a new version**, in a file that is never written again. Going back adds another version. Two changes at once cannot overwrite each other: the second one is refused.
 - **What is not checked is named in every answer**, next to what is. A project without errors has only passed the checks that exist.
 - **The guide is generated** from the types and from an example that the tests check. The tools take the document as plain data: its full schema in every conversation would cost more than reading the guide when it is needed.
+- **The web page shows and does not plan.** It draws the assembly, moves the joints, shows the checks and goes back to an earlier version. The server describes bodies, joints and shapes once, and the page places them, so a slider does not wait for an answer. A test compares both drawings.
 
 ## Consequences
 

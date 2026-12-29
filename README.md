@@ -14,7 +14,7 @@ Because the part is code with named measurements, changing the width later is a 
 
 There are three ways in, over the same engine:
 
-- **A web page** to ask for parts, turn them around in 3D and adjust them.
+- **A web page** to ask for parts, turn them around in 3D and adjust them, and to look over whole projects.
 - **An MCP server**, so an assistant you already use can design parts for you, or plan a project made of several.
 - **A command line** for ready-made parts and for scripts you write yourself.
 
@@ -122,7 +122,7 @@ Press **Connect your AI** to choose the service and paste a key. The key stays i
 
 For a local model, any server with an OpenAI-compatible API works. Ollama's address is the default; set `PARTSMITH_LOCAL_URL` for another one.
 
-To open it from other devices, listen on another address and name the computer: `partsmith serve --host 0.0.0.0 --allow-host my-computer`. There are no accounts, so anyone who can reach the page can see and delete parts. Keep it on a network you trust.
+To open it from other devices, listen on another address and name the computer: `partsmith serve --host 0.0.0.0 --allow-host my-computer`. There are no accounts, so anyone who can reach the page can see and delete parts and projects. Keep it on a network you trust.
 
 <p>
   <img src="docs/screenshots/workshop-dark.png" alt="The same part in the dark theme" width="68%">
@@ -157,6 +157,10 @@ partsmith checks two things:
 - **It fits and it moves.** Components, parts and the room reserved for parts still to be designed are placed and moved through the travel of each joint, looking for collisions. The axis of each motor has to match its joint. If the project states a reach, it is measured.
 
 Loads, wiring, power, firmware, shopping and assembly steps can be written down, but partsmith does not verify them, and says so in every answer.
+
+The **Projects** section of the web page shows the result: everything mounted, a slider for each joint, the checks and the versions. Bought components are drawn dark, and the room kept for a part that does not exist yet is see-through. Choosing a collision puts the project in the pose where it happens. From there you can go back to an earlier version; for any other change, ask your assistant.
+
+![A camera that turns, with its joint moved 35 degrees, the checks it passed and what nobody has checked](docs/screenshots/project-light.png)
 
 | Tool | What it does |
 | --- | --- |
@@ -205,7 +209,13 @@ stl = workshop.store.file(part.id, "stl")
 | `GET /api/parts/{id}` · `DELETE /api/parts/{id}` | One part · delete it |
 | `POST /api/parts/{id}/adjust` | Change measurements |
 | `GET /api/parts/{id}/{stl,step,png,py}` | Its files |
+| `GET /api/projects` | List projects |
+| `GET /api/projects/{id}` · `DELETE /api/projects/{id}` | One project and its history · delete it |
+| `GET /api/projects/{id}/{scene,review,png}` | What to draw, its checks and a drawing |
+| `POST /api/projects/{id}/restore` | Go back to a version |
 | `POST /api/design` | Design with an AI. The key goes in the `X-Provider-Key` header |
+
+The `GET` routes of one project take `?version=`; without it they use the latest.
 
 `/api/design` answers with one JSON object per line, as things happen:
 
