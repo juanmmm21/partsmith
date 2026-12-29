@@ -173,9 +173,12 @@ def test_a_cable_that_stays_inside(measure: Measure) -> None:
         (OK, "w0 (chip to other): there is a way inside for ⌀1.5 mm")
     ]
     wall = case().union(block(2, 26, 16, 2).translate((-6.5, 0, 0)))
-    ((severity, message),) = told(measure(wall, requirements=holding(inner)))
-    assert severity is ERROR
-    assert "there is no way inside" in message
+    # Tampoco si no se sabe a qué sitio de la otra unidad llega.
+    for stop in ((-9, 0, 5), None):
+        inner = lead(to="other", inside=True, stops=[stop])
+        ((severity, message),) = told(measure(wall, requirements=holding(inner)))
+        assert severity is ERROR
+        assert "there is no way inside" in message
 
 
 def test_only_the_copper_is_certain(measure: Measure) -> None:
@@ -220,6 +223,14 @@ def test_a_plug_uses_the_wide_way_though_there_is_a_narrow_one(measure: Measure)
     assert told(report)[0][0] is ERROR
     wide = part.cut(cq.Workplane("XZ").center(0, 10).rect(9, 3).extrude(40))
     assert told(measure(wide, requirements=holding(lead(plugs=[(7.6, 1.6, 14)]))))[0][0] is OK
+
+
+def test_the_plug_goes_through_before_the_components_are_in(measure: Measure) -> None:
+    """La ranura cae justo encima de la placa: con ella puesta, el enchufe no cabría."""
+    deep = block(40, 30, 17, -7).cut(block(34, 24, 11, -4))
+    part = deep.cut(block(3.4, 8.6, 10, 5))
+    asked = lead(starts=[(4, 0, 4)], diameter=1.0, plugs=[(7.6, 2.5, 14)])
+    assert told(measure(part, requirements=holding(asked)))[0][0] is OK
 
 
 def test_several_wires_at_once(measure: Measure) -> None:
