@@ -26,6 +26,7 @@ from partsmith.models import (
     ParamSpec,
     ParamValue,
     Part,
+    PlugSize,
     Report,
     Requirements,
     Vec3,
@@ -35,6 +36,7 @@ from partsmith.project.drawing import to_png
 from partsmith.project.guide import planning_guide
 from partsmith.project.models import Project
 from partsmith.project.planner import Changes, Planned, Planner, Review
+from partsmith.project.trial import Try
 from partsmith.templates import TEMPLATES
 from partsmith.workshop import Workshop
 
@@ -84,6 +86,15 @@ class PartOut(Model):
     files: Files
     #: En una pieza de un proyecto y sin errores: el `put` que la coloca en su cuerpo.
     put_in_project: dict[str, Any] | None = None
+
+
+class FitTestOut(Model):
+    component: str
+    part: PartOut
+    #: Cuál es cada una, por las marcas de su borde.
+    tries: tuple[Try, ...]
+    #: Los enchufes de las ranuras, una fila por enchufe y en el mismo orden que las marcas.
+    plug_slots: tuple[PlugSize, ...]
 
 
 class PartBrief(Model):
@@ -304,6 +315,29 @@ def create_server(workshop: Workshop | None = None) -> MCPServer:
         their plugs. Read it before writing the part, then call partsmith_make with the same
         project_id and body_id."""
         return await run(lambda: planner.brief(project_id, body_id, version))
+
+    @server.tool(name="partsmith_project_fit_test", annotations=_MAKE)
+    async def project_fit_test(project_id: str, body_id: str, unit_id: str) -> FitTestOut:
+        """A small part to print before the real one: the seat of one component three times, from
+        tight to loose, with the holes of its screws and slots for its plug. Its marks say which is
+        which. The person tries the component in it, and what fits best goes to `tried`."""
+
+        def work() -> FitTestOut:
+            trial = planner.trial(project_id, body_id, unit_id)
+            part = shop.make(
+                trial.script,
+                title=trial.title,
+                origin="template",
+                requirements=trial.requirements,
+            )
+            return FitTestOut(
+                component=trial.component,
+                part=present(part),
+                tries=trial.tries,
+                plug_slots=trial.plugs,
+            )
+
+        return await run(work)
 
     @server.tool(name="partsmith_project_restore", annotations=_ADD)
     async def project_restore(project_id: str, version: int) -> ProjectOut:
