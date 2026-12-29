@@ -15,7 +15,7 @@ from typing import Any
 from partsmith import catalog
 from partsmith.catalog import SCREWS, Component, Screw, screw
 from partsmith.errors import NotFoundError
-from partsmith.models import Mounting, Screwing, Seat
+from partsmith.models import USUAL_GAP, Mounting, Screwing, Seat
 
 __all__ = ["Component", "Placed", "Screw", "component", "drill", "mounted", "room", "screw"]
 
@@ -28,6 +28,8 @@ class Placed:
 
     component: Component
     location: Any
+    #: El hueco que hay que dejarle a cada lado: el que se probó en la impresora o el de siempre.
+    gap: float = USUAL_GAP
 
     def solid(self, clearance: float = 0.0) -> Any:
         """El volumen que ocupa, crecido `clearance` mm por cada lado, donde va."""
@@ -58,7 +60,9 @@ def mounted(unit: str) -> Placed:
     for one in mounting.units:
         if one.unit == unit:
             return Placed(
-                one.as_component(), mounting.to_script() * cq.Location(*one.at, *one.rotate)
+                one.as_component(),
+                mounting.to_script() * cq.Location(*one.at, *one.rotate),
+                USUAL_GAP if one.gap is None else one.gap,
             )
     known = ", ".join(one.unit for one in mounting.units) or "nothing"
     raise NotFoundError(f"{mounting.body} does not hold {unit!r}; it holds: {known}")
@@ -109,7 +113,7 @@ def _cut(job: Screwing, seat: Seat, above: bool, reach: float) -> Any:
     def rod(start: cq.Vector, way: cq.Vector, diameter: float, length: float) -> Any:
         return cq.Solid.makeCylinder(diameter / 2, length, start, way)
 
-    hole, cap = screws.drill(size, job.into), size.head_diameter + 0.5
+    hole, cap = screws.drill(size, job.into) + job.looser, size.head_diameter + 0.5
     if seat.thread is not None:
         # Sin apurar el fondo de la rosca: lo que sobra de largo se queda en la pieza.
         bite = min(seat.depth - 0.3, 1.5 * screws.nominal(job.screw))

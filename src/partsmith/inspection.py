@@ -318,16 +318,21 @@ def _check_fit(
     return _ok("fit", f"the {known.title} fits{fastened}")
 
 
-def _too_tight(shape: Any, solid: Any, what: str, at: Iterable[float]) -> Finding | None:
+def _too_tight(
+    shape: Any, solid: Any, what: str, at: Iterable[float], gap: float | None = None
+) -> Finding | None:
+    """`gap`, el hueco a cada lado que hizo falta en la impresora de la persona, si se sabe."""
     import cadquery as cq
 
-    for axis, name in ((cq.Vector(FIT_PLAY, 0, 0), "X"), (cq.Vector(0, FIT_PLAY, 0), "Y")):
+    play = FIT_PLAY if gap is None else max(gap - 0.05, 0.02)
+    advice = "leave 0.2 mm or more" if gap is None else f"it needed {gap:g} mm when it was tried"
+
+    for axis, name in ((cq.Vector(play, 0, 0), "X"), (cq.Vector(0, play, 0), "Y")):
         if all(_common_volume(shape, solid.translate(axis * sign)) > CLASH_MM3 for sign in (1, -1)):
             return Finding(
                 check="fit",
                 severity=Severity.WARNING,
-                message=f"the {what} fits too tightly along {name}: leave 0.2 mm or more "
-                "on each side",
+                message=f"the {what} fits too tightly along {name}: {advice} on each side",
                 at=_point(at),
             )
     return None
@@ -384,11 +389,12 @@ def check_mounting(
             )
             continue
         findings.append(
-            _too_tight(shape, solid, name, where)
+            _too_tight(shape, solid, name, where, unit.gap)
             or _ok("fit", f"{name} fits where the project puts it", where)
         )
-        if unit.unit in screwed:
-            continue  # De sus agujeros habla la comprobación de los tornillos.
+        if unit.unit in screwed or mounting.trial:
+            # De sus agujeros habla la comprobación de los tornillos, y una prueba no sujeta nada.
+            continue
         missing = _loose_holes(known, locations[index], holes)
         if missing:
             findings.append(

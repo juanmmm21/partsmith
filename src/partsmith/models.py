@@ -107,6 +107,10 @@ def shape_of(solid: Box | Cylinder) -> Shape:
     return CylinderShape(kind="cylinder", at=at, diameter=solid.diameter, height=solid.height)
 
 
+#: Lo que se deja a cada lado de un componente mientras nadie lo haya probado en su impresora.
+USUAL_GAP = 0.3
+
+
 class Mounted(Model):
     """Una unidad de un proyecto puesta en su cuerpo, con las medidas de su componente.
 
@@ -124,6 +128,8 @@ class Mounted(Model):
     shaft: ShaftLine | None = None
     source: str = Field(default="", max_length=200)
     approximate: str = Field(default="", max_length=400)
+    #: El hueco a cada lado con el que entró bien en una prueba impresa.
+    gap: float | None = Field(default=None, ge=0, le=2)
     at: Point = (0.0, 0.0, 0.0)
     rotate: tuple[Number, Number, Number] = (0.0, 0.0, 0.0)
 
@@ -173,6 +179,8 @@ class Screwing(Model):
     seats: tuple[Seat, ...] = Field(default=(), max_length=80)
     #: Si van a un plato, la recta alrededor de la que se puede poner en cualquier ángulo.
     shaft: ShaftLine | None = None
+    #: Lo que hay que agrandar sus agujeros en la impresora de la persona, si lo ha probado.
+    looser: float = Field(default=0.0, ge=0, le=1)
 
 
 #: Lo que mide un enchufe: ancho y grueso, vistos de frente, y largo, en la dirección del cable.
@@ -225,6 +233,8 @@ class Mounting(Model):
     units: tuple[Mounted, ...] = Field(default=(), max_length=40)
     screws: tuple[Screwing, ...] = Field(default=(), max_length=40)
     cables: tuple[Lead, ...] = Field(default=(), max_length=300)
+    #: Es una prueba de encaje, no la pieza de un cuerpo: no se coloca en el proyecto.
+    trial: bool = False
 
     def to_script(self) -> Any:
         """Del sistema del cuerpo al del script: el mismo origen, girado como se imprime."""

@@ -24,7 +24,7 @@ from partsmith.models import ParamValue, Part, Printer, Requirements
 
 HOME_ENV = "PARTSMITH_HOME"
 #: Se sube cuando cambian las comprobaciones o el dibujo: lo guardado antes deja de servir de caché.
-ENGINE_VERSION = 4
+ENGINE_VERSION = 5
 FILES = {"stl": "part.stl", "png": "preview.png", "step": "part.step", "py": "part.py"}
 _ID = re.compile(r"[0-9a-f]{12}")
 

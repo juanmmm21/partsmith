@@ -48,7 +48,7 @@ def seats(component: Component, holes: Sequence[MountHole]) -> tuple[Seat, ...]:
         z = component.mount_z if hole.z is None else hole.z
         depth, up = hole.depth, hole.side == "+z"
         if depth is None:
-            low, high = _slab(component, hole, z)
+            low, high = slab(component, hole, z)
             z, depth = (high if up else low), high - low
         found.append(
             Seat(
@@ -62,7 +62,7 @@ def seats(component: Component, holes: Sequence[MountHole]) -> tuple[Seat, ...]:
     return tuple(found)
 
 
-def _slab(component: Component, hole: MountHole, z: float) -> tuple[float, float]:
+def slab(component: Component, hole: MountHole, z: float) -> tuple[float, float]:
     """Dónde empieza y acaba el componente en un agujero, a la altura en que se atornilla."""
     low = high = z
     spans: list[tuple[float, float]] = []
@@ -328,7 +328,7 @@ def _fit(
 def _choose(bores: Sequence[_Bore], job: Screwing) -> _Bore | str:
     """El agujero que le toca al tornillo, el más cercano, o por qué ninguno vale."""
     screw = SCREWS[job.screw]
-    wanted = drill(screw, job.into)
+    wanted = drill(screw, job.into) + job.looser
     if job.into in ("plastic", "insert"):
         low, high = wanted - DIAMETER_MM, wanted + DIAMETER_MM
     else:
