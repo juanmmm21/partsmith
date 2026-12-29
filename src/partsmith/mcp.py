@@ -55,8 +55,10 @@ other printed part, or wants to change one made before.
 To change measurements of a part that already exists, partsmith_adjust; do not rewrite it.
 
 It also plans whole projects: something with electronics or several parts that fit together, such as
-a robot, a camera that turns or a plant waterer. Then read partsmith_project_guide first and keep
-the project in partsmith (partsmith_project_start, partsmith_project_change), not in the chat.
+a robot, a camera that turns, a plant waterer or just a box with its lid. Made one by one, nothing
+checks that the parts fit each other; as bodies of a project, it does. Then read
+partsmith_project_guide first and keep the project in partsmith (partsmith_project_start,
+partsmith_project_change), not in the chat.
 To go on with one from another day, look in partsmith_projects."""
 
 _READ = ToolAnnotations(read_only_hint=True, open_world_hint=False)

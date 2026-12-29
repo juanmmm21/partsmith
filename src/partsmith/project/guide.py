@@ -29,8 +29,8 @@ with or without motors.
 3. **Choose the components.** Use the catalogue below when it fits. Otherwise describe your own in
    `components`, from its drawing. Look for the datasheet: `source` says where each figure comes
    from. `trust` is `datasheet` only if you read it there, `measured` if the person measured it, and
-   `typical` for anything else. Never invent a figure. Measurements of a component that are
-   `typical` also need `approximate`: what may differ, for the person to measure.
+   `typical` for anything else. Never invent a figure. Draw a component centred in X and Y,
+   with its lowest point at z = 0, pins included. Measurements that are `typical` also need `approximate`: what may differ, for the person to measure.
 4. **Mount it.** Each body is what moves together. Before a part exists, reserve its room with boxes
    and cylinders in `space`. Fix every error, then look at the preview.
    Everything printed is a body of the project, also what stands apart from the rest: then it gets
