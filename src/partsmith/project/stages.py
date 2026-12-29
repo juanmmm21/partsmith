@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from partsmith.project.models import Project, Stage
 
 #: Se sube cuando cambia lo que calcula alguna etapa: lo guardado antes deja de valer.
-RULES_VERSION = 11
+RULES_VERSION = 12
 
 
 @dataclass(frozen=True, slots=True)
@@ -32,7 +32,7 @@ STAGES: Mapping[Stage, Inputs] = {
     Stage.WIRING: Inputs(("wires", "plugs", "datasheets"), (Stage.ASSEMBLY,)),
     Stage.POWER: Inputs((), (Stage.LOADS, Stage.WIRING)),
     Stage.FIRMWARE: Inputs(("firmware",), (Stage.LOADS, Stage.WIRING)),
-    Stage.SHOPPING: Inputs(("offers", "steps"), (Stage.WIRING, Stage.POWER)),
+    Stage.SHOPPING: Inputs(("offers", "owned", "steps"), (Stage.WIRING, Stage.POWER)),
     Stage.BUILD: Inputs(("steps", "trials"), (Stage.WIRING, Stage.POWER, Stage.FIRMWARE)),
 }
 

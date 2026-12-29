@@ -117,6 +117,7 @@ def arm() -> dict[str, Any]:
                 "url": "https://example.com/sg90",
                 "price": "3.50",
                 "currency": "EUR",
+                "covers": [{"need": "sg90"}],
                 "seen": "2026-12-28",
             }
         ],

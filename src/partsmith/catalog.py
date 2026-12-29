@@ -247,9 +247,11 @@ SCREWS: dict[str, Screw] = {
         Screw("M5", 5.5, 4.2, 8.5, 5.0, 8.0, 4.7, 6.4),
     )
 }
+#: La llave Allen de cada uno, entre caras.
+HEX_KEYS = {"M2": 1.5, "M2.5": 2.0, "M3": 2.5, "M4": 3.0, "M5": 4.0}
 SCREW_SOURCE = (
-    "ISO 4762 (heads), ISO 4032 (nuts), ISO 273 medium (clearance holes); insert holes are the "
-    "usual ones for brass heat-set inserts, check yours"
+    "ISO 4762 (heads and hex keys), ISO 4032 (nuts), ISO 273 medium (clearance holes); "
+    "insert holes are the usual ones for brass heat-set inserts, check yours"
 )
 
 

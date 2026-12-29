@@ -22,6 +22,7 @@ from partsmith.project.models import Issue, Project, Stage
 from partsmith.project.power import check_power
 from partsmith.project.scene import Scene, scene
 from partsmith.project.schematic import Schematic, schematic
+from partsmith.project.shopping import ShoppingList, shopping
 from partsmith.project.stages import outdated
 from partsmith.project.store import ProjectStore, SavedProject
 from partsmith.project.trial import Trial, trial_of
@@ -40,6 +41,7 @@ KEYS: Mapping[str, str] = {
     "joints": "id",
     "plugs": "id",
     "wires": "id",
+    "owned": "need",
     "offers": "url",
     "steps": "id",
     "trials": "id",
@@ -130,6 +132,10 @@ class Planner:
                 issues += power.issues
                 if power.counted:
                     done.append(Stage.POWER)
+        # Mientras nadie haya buscado nada, la lista existe pero no hay compra que comprobar.
+        if coherent and (project.offers or project.owned):
+            issues += shopping(project, self._parts.find).issues
+            done.append(Stage.SHOPPING)
         return Review(
             ok=not _wrong(issues),
             issues=issues,
@@ -160,6 +166,14 @@ class Planner:
     def schematic(self, identifier: str, version: int | None = None) -> Schematic:
         """Qué se une con qué, colocado y listo para pintarlo."""
         return schematic(self.store.get(identifier, version).project)
+
+    def shopping(self, identifier: str, version: int | None = None) -> ShoppingList:
+        """Lo que hace falta, dónde se compra y lo que cuesta."""
+        project = self.store.get(identifier, version).project
+        wrong = [one.message for one in check_coherence(project) if one.severity is Severity.ERROR]
+        if wrong:
+            raise ProjectError(f"the list cannot be made until this is fixed: {'; '.join(wrong)}")
+        return shopping(project, self._parts.find)
 
     def brief(self, identifier: str, body: str, version: int | None = None) -> Brief:
         """Lo que hay que saber para escribir la pieza de un cuerpo."""

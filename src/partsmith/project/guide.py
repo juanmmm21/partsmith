@@ -51,8 +51,12 @@ with or without motors.
    cross a joint need slack: when a warning says one may be short, look up where its pins are and
    put it in `place`, or make the wire longer. Give every wire its `colour`: it is drawn with it.
    Then look at partsmith_project_wiring and show it: each wire has a number, to label them with.
-7. **Firmware, offers, steps and trials.** Prices come from pages you have opened, with the date.
-   The first trials are done without power.
+7. **Shop.** Read partsmith_project_shopping: it counts components, screws, nuts, wire, filament and
+   tools from the project, so never count them yourself. Ask what the person already has and put it
+   in `owned`. For the rest, add `offers` from pages you have opened, with the price and date you saw
+   there: never a remembered price or a made-up address. `covers` says what one pack brings, by the
+   `id` of each need. Show the list with its links, the total and what it leaves out.
+8. **Firmware, steps and trials.** The first trials are done without power.
 
 Send small changes with partsmith_project_change instead of the whole document.
 
@@ -106,6 +110,10 @@ Low voltage only, from a bought power supply. No mains wiring and no home-made l
 - `tried` is how a bought component fits on the person's printer: `gap` is the room to leave on each
   side, and `holes` how much wider its screw holes had to be. It only holds what they say after trying
   the part of `partsmith_project_fit_test`, never a guess. Offer that part before a long print.
+- `covers` counts in the unit of the need: pieces, metres of wire or grams of filament. Without `buy`,
+  partsmith orders as many as needed. If two offers cover the same, the first one is bought and the
+  other stays as the alternative; to split between both, set `buy`.
+- A goal with `"measure": "cost"` is a budget: `most`, with the currency as its `unit`.
 - `bus` marks a pin made to share its line, as in I2C, SPI or a servo chain.
 - `through` names another pin of the same component joined to it inside, with nothing in between: the
   output of a servo chain, a 5 V pin that comes straight from the USB port, or a switch.

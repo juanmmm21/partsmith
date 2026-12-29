@@ -82,6 +82,8 @@ def _names(project: Project) -> Iterator[Issue]:
         "joint": [joint.id for joint in project.joints],
         "plug": [plug.id for plug in project.plugs],
         "tried component": [one.component for one in project.tried],
+        "owned need": [one.need for one in project.owned],
+        "offer for the page": [str(offer.url) for offer in project.offers],
         "goal": [goal.id for goal in project.goals],
         "question": [question.id for question in project.questions],
         "component": [own.id for own in project.components],

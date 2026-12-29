@@ -7,6 +7,7 @@ tiene campo aquí. Si lo tuviera, un cambio podría dejar dos versiones de la mi
 from __future__ import annotations
 
 import math
+import re
 from datetime import date
 from decimal import Decimal
 from enum import StrEnum
@@ -221,7 +222,7 @@ class Goal(Model):
     unit: str = Field(default="", max_length=12)
     assumed: bool = False
     #: Con qué cifra calculada se compara. Sin esto es solo texto y nadie lo comprueba.
-    measure: Literal["reach"] | None = None
+    measure: Literal["reach", "cost"] | None = None
 
     @model_validator(mode="after")
     def _bounded(self) -> Self:
@@ -231,6 +232,10 @@ class Goal(Model):
             raise ValueError("least is greater than most")
         if self.measure == "reach" and self.unit != "mm":
             raise ValueError("a reach is measured in mm")
+        if self.measure == "cost" and (
+            self.most is None or not re.fullmatch("[A-Z]{3}", self.unit)
+        ):
+            raise ValueError("a cost needs `most` and the currency as its unit, such as EUR")
         return self
 
 
@@ -420,6 +425,24 @@ class Tried(Model):
 # --- compra, montaje y puesta en marcha ----------------------------------------------------------
 
 
+#: Cómo se llama en la lista de la compra algo que hace falta: «sg90», «screw:m2x8», «wire:24-red».
+Need = Annotated[str, Field(pattern=r"^[a-z][a-z0-9-]*(:[^\s:]+)?$", max_length=120)]
+
+
+class Content(Model):
+    """Lo que trae un paquete de algo: piezas, metros de cable o gramos de filamento."""
+
+    need: Need
+    amount: float = Field(default=1, gt=0, le=100_000)
+
+
+class Owned(Model):
+    """Lo que la persona ya tiene. Sin cantidad, le llega para el proyecto."""
+
+    need: Need
+    amount: float | None = Field(default=None, gt=0, le=100_000)
+
+
 class Offer(Model):
     """Dónde comprar algo y a cuánto estaba ese día. Lo busca quien tiene red; el motor, no."""
 
@@ -428,8 +451,10 @@ class Offer(Model):
     url: HttpUrl
     price: Decimal = Field(ge=0, max_digits=9, decimal_places=2)
     currency: str = Field(pattern=r"^[A-Z]{3}$")
-    #: Cuántas unidades trae el paquete.
-    pack: int = Field(default=1, ge=1, le=10_000)
+    #: Lo que trae cada paquete. Un surtido de tornillos trae varias cosas.
+    covers: tuple[Content, ...] = Field(min_length=1, max_length=40)
+    #: Cuántos se piden. Sin esto, los justos para lo que no cubren las ofertas de delante.
+    buy: int | None = Field(default=None, ge=1, le=1000)
     seen: date
 
 
@@ -469,6 +494,7 @@ class Project(Model):
     plugs: tuple[Plug, ...] = Field(default=(), max_length=60)
     wires: tuple[Wire, ...] = Field(default=(), max_length=300)
     firmware: Firmware | None = None
+    owned: tuple[Owned, ...] = Field(default=(), max_length=200)
     offers: tuple[Offer, ...] = Field(default=(), max_length=200)
     steps: tuple[Step, ...] = Field(default=(), max_length=100)
     trials: tuple[Trial, ...] = Field(default=(), max_length=60)
