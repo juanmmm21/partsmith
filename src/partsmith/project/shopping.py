@@ -14,7 +14,7 @@ from typing import Literal
 
 from partsmith.catalog import HEX_KEYS
 from partsmith.models import Model, Part, Severity
-from partsmith.project.coherence import check_coherence, known_components
+from partsmith.project.coherence import coherent, known_components
 from partsmith.project.models import Issue, Offer, Project, Stage
 
 #: A partir de cuántos días un precio hay que volver a mirarlo.
@@ -78,8 +78,7 @@ class ShoppingList(Model):
 
 def countable(project: Project) -> bool:
     """Que hay algo que contar y el proyecto no se contradice en qué es."""
-    wrong = any(issue.severity is Severity.ERROR for issue in check_coherence(project))
-    return bool(project.units) and not wrong
+    return bool(project.units) and coherent(project)
 
 
 def shopping(

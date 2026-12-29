@@ -56,7 +56,14 @@ with or without motors.
    in `owned`. For the rest, add `offers` from pages you have opened, with the price and date you saw
    there: never a remembered price or a made-up address. `covers` says what one pack brings, by the
    `id` of each need. Show the list with its links, the total and what it leaves out.
-8. **Firmware, steps and trials.** The first trials are done without power.
+8. **Put it together.** Write the `steps` in the order somebody would follow with the parts on the
+   table. `uses` names the bodies, units and wires that go in at that step, each one only once; the
+   screws are worked out. `text` says how, for a person who has never done it, and `tools` what they
+   need. partsmith checks that nothing goes in before what holds it, that there is a way in past what
+   is already there, and that the screwdriver reaches the screws. Look at each
+   partsmith_project_step. Then write the `trials`, the first ones without power: start from the
+   `first_checks` of partsmith_project_manual.
+9. **Firmware**, if there is a board to program.
 
 Send small changes with partsmith_project_change instead of the whole document.
 

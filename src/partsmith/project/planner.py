@@ -15,7 +15,9 @@ from partsmith.errors import NotFoundError, ProjectError
 from partsmith.models import Model, Mounting, Severity
 from partsmith.project.assembly import assemble, posed, stored_meshes
 from partsmith.project.brief import Brief, brief, check_parts, mounting_of
+from partsmith.project.building import Manual, check_building, manual, picture
 from partsmith.project.coherence import check_coherence
+from partsmith.project.drawing import paint
 from partsmith.project.fastening import check_fastening
 from partsmith.project.lengths import check_lengths
 from partsmith.project.models import Issue, Project, Stage
@@ -136,6 +138,9 @@ class Planner:
         if coherent and (project.offers or project.owned):
             issues += shopping(project, self._parts.find).issues
             done.append(Stage.SHOPPING)
+        if coherent and project.steps:
+            issues += tuple(check_building(project, stored_meshes(self._parts)))
+            done.append(Stage.BUILD)
         return Review(
             ok=not _wrong(issues),
             issues=issues,
@@ -174,6 +179,21 @@ class Planner:
         if wrong:
             raise ProjectError(f"the list cannot be made until this is fixed: {'; '.join(wrong)}")
         return shopping(project, self._parts.find)
+
+    def manual(self, identifier: str, version: int | None = None) -> Manual:
+        """Los pasos del montaje, con lo que lleva cada uno, y lo que se mide antes de encender."""
+        return manual(self.store.get(identifier, version).project, stored_meshes(self._parts))
+
+    def step(self, identifier: str, step: str, version: int | None = None) -> bytes:
+        """El dibujo de un paso: lo que ya estaba, apagado, y lo que se pone."""
+        from partsmith.render import Strand, render_step
+
+        project = self.store.get(identifier, version).project
+        shown = picture(project, stored_meshes(self._parts), step)
+        strands = [
+            Strand(line.start, line.end, paint(line.wire), line.number) for line in shown.lines
+        ]
+        return render_step(shown.before, shown.new, strands)
 
     def brief(self, identifier: str, body: str, version: int | None = None) -> Brief:
         """Lo que hay que saber para escribir la pieza de un cuerpo."""

@@ -54,6 +54,10 @@ def check_coherence(project: Project) -> list[Issue]:
     ]
 
 
+def coherent(project: Project) -> bool:
+    return not any(issue.severity is Severity.ERROR for issue in check_coherence(project))
+
+
 def _issue(severity: Severity, message: str, *about: str) -> Issue:
     return Issue(stage=Stage.COHERENCE, severity=severity, message=message, about=about)
 
