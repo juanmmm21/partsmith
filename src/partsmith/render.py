@@ -8,8 +8,8 @@ from __future__ import annotations
 
 import io
 import math
-from collections.abc import Iterator
-from dataclasses import dataclass
+from collections.abc import Iterator, Sequence
+from dataclasses import dataclass, replace
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
@@ -20,8 +20,15 @@ WIDTH, HEIGHT = 1200, 900
 SUPERSAMPLE = 2
 PAPER = (255, 255, 255)
 INK = (23, 23, 23)
+#: En un paso del montaje, las líneas y el tono de lo que ya estaba.
+PENCIL = (176, 176, 172)
+FADED = 0.35
+#: Con menos de esto a la vista, lo nuevo se dibuja como si lo de delante fuera transparente.
+HIDDEN = 0.25
 BODY = np.array([236.0, 238.0, 240.0])
 SHARP = math.cos(math.radians(25))
+
+Bools = np.ndarray[tuple[int, ...], np.dtype[np.bool_]]
 
 _AZIMUTHS = tuple(math.radians(angle) for angle in (-52, 38, 128, -142))
 _ELEVATION = math.radians(32)
@@ -64,6 +71,116 @@ def render_png(mesh: Mesh, *, caption: str = "") -> bytes:
     return buffer.getvalue()
 
 
+@dataclass(frozen=True)
+class Strand:
+    """Un cable dibujado encima, con su número."""
+
+    start: Floats
+    end: Floats
+    colour: str
+    number: int
+
+
+def render_step(before: Mesh | None, new: Mesh | None, strands: Sequence[Strand] = ()) -> bytes:
+    """Un paso del montaje: lo que ya estaba, apagado, y lo que se pone, con toda su tinta."""
+    parts = [(mesh, fresh) for mesh, fresh in ((before, False), (new, True)) if mesh is not None]
+    # Si en el paso no se pone nada con volumen, lo que hay se ve entero.
+    if len(parts) == 1:
+        parts = [(parts[0][0], True)]
+    whole = Mesh(
+        np.concatenate([mesh.vertices for mesh, _ in parts]),
+        np.concatenate(
+            [parts[0][0].triangles]
+            + [mesh.triangles + len(parts[0][0].vertices) for mesh, _ in parts[1:]]
+        ),
+    )
+    fresh = np.repeat([one for _, one in parts], [len(mesh.triangles) for mesh, _ in parts])
+    azimuth, elevation, hidden = _best_look(whole, fresh)
+    view = _project(
+        whole, azimuth, (WIDTH * SUPERSAMPLE, HEIGHT * SUPERSAMPLE), elevation=elevation
+    )
+    colours = _shade(whole, view.right, view.up, view.towards)
+    colours[~fresh] = 255 - (255 - colours[~fresh]) * FADED
+    facing = whole.normals @ view.towards
+    image, depth = _rasterize(view.screen, whole.triangles, facing, colours, view.size)
+    ground = _shadow(whole, view) if elevation > 0 else Image.new("RGB", view.size, PAPER)
+    picture = Image.composite(
+        Image.fromarray(image),
+        ground,
+        Image.fromarray(np.where(np.isfinite(depth), 255, 0).astype(np.uint8)),
+    )
+    first = 0
+    draw = ImageDraw.Draw(picture)
+    for mesh, is_new in parts:
+        own = replace(view, screen=view.screen[first : first + len(mesh.vertices)])
+        first += len(mesh.vertices)
+        seen = depth
+        if is_new and hidden:
+            # Queda detrás de lo que ya había: se dibuja como si fuera transparente.
+            shades = _shade(mesh, view.right, view.up, view.towards)
+            alone, seen = _rasterize(
+                own.screen, mesh.triangles, mesh.normals @ view.towards, shades, view.size
+            )
+            there = np.where(np.isfinite(seen), 190, 0).astype(np.uint8)
+            picture.paste(Image.fromarray(alone), (0, 0), Image.fromarray(there))
+        for start, end, is_outline in _visible_edges(mesh, own, seen):
+            draw.line([start, end], fill=INK if is_new else PENCIL, width=4 if is_outline else 3)
+    _draw_strands(draw, view, strands)
+    picture = picture.resize((WIDTH, HEIGHT), Image.Resampling.LANCZOS)
+    buffer = io.BytesIO()
+    picture.save(buffer, format="PNG", optimize=True)
+    return buffer.getvalue()
+
+
+def _best_look(mesh: Mesh, fresh: Bools) -> tuple[float, float, bool]:
+    """Desde dónde se ve más de lo nuevo, y si aun así queda casi todo tapado."""
+    size = (240, 180)
+    best, most = (_AZIMUTHS[0], _ELEVATION), -1.0
+    share = 0.0
+    colours = np.where(fresh[:, None], 255.0, 0.0) * np.ones(3)
+    # Desde abajo, solo si por arriba no se ve: nadie monta algo mirándolo por debajo.
+    for elevation, worth in ((_ELEVATION, 1.0), (-_ELEVATION, 0.5)):
+        for azimuth in _AZIMUTHS:
+            view = _project(mesh, azimuth, size, elevation=elevation)
+            facing = mesh.normals @ view.towards
+            image, depth = _rasterize(view.screen, mesh.triangles, facing, colours, size)
+            seen = float(((image[:, :, 0] == 255) & np.isfinite(depth)).sum())
+            if seen * worth > most * 1.05:
+                _, alone = _rasterize(
+                    view.screen, mesh.triangles[fresh], facing[fresh], colours[fresh], size
+                )
+                best, most = (azimuth, elevation), seen * worth
+                share = seen / max(float(np.isfinite(alone).sum()), 1.0)
+    return *best, share < HIDDEN
+
+
+def _draw_strands(draw: ImageDraw.ImageDraw, view: _View, strands: Sequence[Strand]) -> None:
+    font = ImageFont.load_default(size=36)
+    ends = [(_spot(view, one.start), _spot(view, one.end)) for one in strands]
+    for one, (start, end) in zip(strands, ends, strict=True):
+        draw.line([start, end], fill=PAPER, width=18)
+        draw.line([start, end], fill=INK, width=12)
+        draw.line([start, end], fill=one.colour, width=8)
+    taken: dict[tuple[Point, Point], int] = {}
+    for one, (start, end) in zip(strands, ends, strict=True):
+        # Los que van juntos comparten trazo: los números se reparten a lo largo.
+        order = taken.setdefault((start, end), 0)
+        taken[start, end] += 1
+        along = ends.count((start, end))
+        part = (order + 1) / (along + 1)
+        x, y = (a + (b - a) * part for a, b in zip(start, end, strict=True))
+        draw.ellipse([x - 27, y - 27, x + 27, y + 27], fill=PAPER, outline=INK, width=3)
+        draw.text((x, y), str(one.number), font=font, fill=INK, anchor="mm")
+
+
+def _spot(view: _View, point: Floats) -> Point:
+    width, height = view.size
+    return (
+        float((point @ view.right - view.centre[0]) * view.scale + width / 2),
+        float(height * 0.47 - (point @ view.up - view.centre[1]) * view.scale),
+    )
+
+
 def _best_azimuth(mesh: Mesh) -> float:
     """De las cuatro esquinas, la que más detalle enseña: una escuadra por detrás es una pared."""
     size = (240, 180)
@@ -83,13 +200,15 @@ def _best_azimuth(mesh: Mesh) -> float:
     return best
 
 
-def _project(mesh: Mesh, azimuth: float, size: tuple[int, int]) -> _View:
+def _project(
+    mesh: Mesh, azimuth: float, size: tuple[int, int], *, elevation: float = _ELEVATION
+) -> _View:
     width, height = size
     towards = np.array(
         [
-            math.cos(_ELEVATION) * math.cos(azimuth),
-            math.cos(_ELEVATION) * math.sin(azimuth),
-            math.sin(_ELEVATION),
+            math.cos(elevation) * math.cos(azimuth),
+            math.cos(elevation) * math.sin(azimuth),
+            math.sin(elevation),
         ]
     )
     right = np.array([-math.sin(azimuth), math.cos(azimuth), 0.0])
