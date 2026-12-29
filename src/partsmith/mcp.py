@@ -36,6 +36,7 @@ from partsmith.project.drawing import to_png
 from partsmith.project.guide import planning_guide
 from partsmith.project.models import Project
 from partsmith.project.planner import Changes, Planned, Planner, Review
+from partsmith.project.shopping import ShoppingList
 from partsmith.project.trial import Try
 from partsmith.templates import TEMPLATES
 from partsmith.workshop import Workshop
@@ -357,6 +358,13 @@ def create_server(workshop: Workshop | None = None) -> MCPServer:
         return Image(
             data=await run(lambda: to_png(planner.schematic(project_id, version))), format="png"
         )
+
+    @server.tool(name="partsmith_project_shopping", annotations=_READ)
+    async def project_shopping(project_id: str, version: int | None = None) -> ShoppingList:
+        """Everything to buy, counted from the project: components, screws, wire, filament and
+        tools, with what the person already has, how many of each offer to order, the total, what is
+        still missing and what the total leaves out. The `id` of each need is what offers name."""
+        return await run(lambda: planner.shopping(project_id, version))
 
     @server.tool(name="partsmith_project_delete", annotations=_DELETE)
     async def project_delete(project_id: str) -> str:
