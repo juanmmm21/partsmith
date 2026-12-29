@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import itertools
 import math
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 import numpy as np
@@ -21,17 +21,15 @@ from partsmith.models import Model, Severity
 from partsmith.project.circuit import listed
 from partsmith.project.coherence import check_coherence, known_components
 from partsmith.project.collisions import Volume, placed, shape_mesh
+from partsmith.project.extremes import climb, starting_poses
 from partsmith.project.kinematics import (
     Skeleton,
     moved,
     placement,
     pose_text,
-    start_angle,
     unit_axis,
 )
 from partsmith.project.models import End, Issue, Joint, Placement, Project, Stage, Wire
-
-_Function = Callable[[Floats], Floats]
 
 #: Lo que se pide de más sobre la recta: una parte de ella y lo que se va en salir de los dos
 #: conectores. Es un criterio propio (ADR 0009), no una norma.
@@ -41,8 +39,6 @@ SLACK_MM = 20.0
 WIDE_TURN_DEGREES = 180.0
 #: Diferencia que no merece cambiar una postura sencilla por otra.
 _SAME_MM = 0.01
-_ROUNDS = 200
-_RANDOM_STARTS = 24
 
 
 class Span(Model):
@@ -278,12 +274,7 @@ def farthest(
     varias se sube de una en una desde muchas posturas, porque puede haber más de una cima.
     """
     joints = [joint for path in paths for joint in path if joint.kind == "revolute"]
-    lows = np.array([joint.low for joint in joints])
-    highs = np.array([joint.high for joint in joints])
-    starts = np.array([[start_angle(joint) for joint in joints]])
-    if len(joints) > 1:
-        random = np.random.default_rng(0).uniform(lows, highs, (_RANDOM_STARTS, len(joints)))
-        starts = np.concatenate([starts, [lows], [highs], random])
+    starts = starting_poses(joints)
     # La postura de partida va delante para todas las parejas: a igualdad, gana la más sencilla.
     angles = np.repeat(starts, len(first), axis=0)
     one, other = (np.tile(points, (len(starts), 1)) for points in (first, second))
@@ -293,13 +284,7 @@ def farthest(
         apart = _carried(paths[0], one, turns) - _carried(paths[1], other, turns)
         return np.asarray(np.einsum("ij,ij->i", apart, apart))
 
-    best = squared(angles)
-    for _ in range(_ROUNDS if joints else 0):
-        for column in range(len(joints)):
-            angles[:, column] = _peak(squared, angles, column, lows[column], highs[column])
-        before, best = best, squared(angles)
-        if np.all(best - before <= 1e-6):
-            break
+    best, angles = climb(squared, angles, joints)
     distances = np.sqrt(best)
     chosen = int(np.argmax(distances >= distances.max() - _SAME_MM))
     named = {j.id: round(float(v), 3) for j, v in zip(joints, angles[chosen], strict=True)}
@@ -318,30 +303,3 @@ def _carried(path: Sequence[Joint], points: Floats, turns: Mapping[str, Floats])
             )
         points = points + np.asarray(joint.at)
     return points
-
-
-def _peak(squared: _Function, angles: Floats, column: int, low: float, high: float) -> Floats:
-    """El ángulo de una articulación que más separa, con las demás donde están."""
-
-    def at(degrees: float) -> Floats:
-        tried = angles.copy()
-        tried[:, column] = degrees
-        return squared(tried)
-
-    # Tres puntos bastan para una sinusoide: centro, coseno y seno.
-    zero, quarter, half = at(0.0), at(90.0), at(180.0)
-    cosine = (zero - half) / 2
-    sine = quarter - (zero + half) / 2
-    crest = np.degrees(np.arctan2(sine, cosine))
-    current = angles[:, column]
-    # La misma cima se repite cada vuelta: vale la que caiga en el recorrido.
-    crest = np.where(crest > high, crest - 360 * np.ceil((crest - high) / 360), crest)
-    crest = np.where(crest < low, crest + 360 * np.ceil((low - crest) / 360), crest)
-
-    def height(degrees: Floats | float) -> Floats:
-        return np.asarray(cosine * np.cos(np.radians(degrees)) + sine * np.sin(np.radians(degrees)))
-
-    end = np.where(height(low) >= height(high), low, high)
-    best = np.where(crest <= high, crest, end)
-    # Lo que no cambia la distancia se deja como estaba.
-    return np.asarray(np.where(height(best) > height(current) + 1e-9, best, current))
