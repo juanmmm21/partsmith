@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { fileUrl } from '../api.ts'
 import { number, size, verdict } from '../format.ts'
 import type { Part, Vec3 } from '../types.ts'
-import type { Dimension, Project, Viewer } from '../viewer.ts'
+import { useViewer } from '../useViewer.ts'
+import type { Dimension } from '../viewer.ts'
 import { Frame } from './icons.tsx'
 
 interface Props {
@@ -17,36 +18,15 @@ interface Props {
 export function Stage({ part, bed, busy, focus, onPick }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const overlay = useRef<HTMLDivElement>(null)
-  const viewer = useRef<Viewer | null>(null)
   const shown = useRef<string | null>(null)
-  const [state, setState] = useState<'starting' | 'ready' | 'flat'>('starting')
   const [dimensions, setDimensions] = useState<Dimension[]>([])
-  const [width, depth, height] = bed
-
-  useEffect(() => {
-    let alive = true
-    const place = (project: Project) => {
-      for (const element of overlay.current?.querySelectorAll<HTMLElement>('[data-at]') ?? []) {
-        const at = project(JSON.parse(element.dataset.at ?? '[0,0,0]') as Vec3)
-        element.style.visibility = at ? 'visible' : 'hidden'
-        if (at) element.style.translate = `${at.x}px ${at.y}px`
-      }
+  const { viewer, state, giveUp } = useViewer(canvas, bed, (project) => {
+    for (const element of overlay.current?.querySelectorAll<HTMLElement>('[data-at]') ?? []) {
+      const at = project(JSON.parse(element.dataset.at ?? '[0,0,0]') as Vec3)
+      element.style.visibility = at ? 'visible' : 'hidden'
+      if (at) element.style.translate = `${at.x}px ${at.y}px`
     }
-    import('../viewer.ts')
-      .then(({ Viewer }) => {
-        if (!alive || !canvas.current) return
-        viewer.current = new Viewer(canvas.current, [width, depth, height], place)
-        setState('ready')
-      })
-      // Sin WebGL no hay mesa que girar, pero la pieza se ve igual en su imagen.
-      .catch(() => alive && setState('flat'))
-    return () => {
-      alive = false
-      viewer.current?.dispose()
-      viewer.current = null
-      shown.current = null
-    }
-  }, [width, depth, height])
+  })
 
   useEffect(() => {
     if (state !== 'ready' || !part || !viewer.current) return
@@ -60,7 +40,7 @@ export function Stage({ part, bed, busy, focus, onPick }: Props) {
         shown.current = part.design
         setDimensions(current.dimensions())
       })
-      .catch(() => alive && setState('flat'))
+      .catch(() => alive && giveUp())
     return () => {
       alive = false
     }

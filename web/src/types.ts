@@ -78,3 +78,100 @@ export type DesignStep =
   | { step: 'fixing'; attempt: number; problems: string[] }
   | { step: 'done'; attempt: number; part: Part }
   | { step: 'error'; error: string }
+
+// --- proyectos -----------------------------------------------------------------------------------
+
+export type ProjectStage =
+  | 'coherence'
+  | 'assembly'
+  | 'loads'
+  | 'wiring'
+  | 'power'
+  | 'firmware'
+  | 'shopping'
+  | 'build'
+
+/** Grados de cada articulación. */
+export type Angles = Record<string, number>
+
+export interface ProjectLine {
+  id: string
+  version: number
+  title: string
+  request: string
+  updated: string
+  drawable: boolean
+}
+
+export interface Changes {
+  added: string[]
+  removed: string[]
+  changed: string[]
+}
+
+export interface VersionLine {
+  version: number
+  created: string
+  note: string
+}
+
+export interface ProjectDetail extends ProjectLine {
+  note: string
+  changes: Changes | null
+  versions: VersionLine[]
+}
+
+export interface Issue {
+  stage: ProjectStage
+  severity: Severity
+  message: string
+  about: string[]
+  angles: Angles
+}
+
+export interface Review {
+  ok: boolean
+  issues: Issue[]
+  checked: ProjectStage[]
+  not_checked: ProjectStage[]
+  reach_mm: number | null
+}
+
+export type Solid =
+  | { kind: 'box'; at: Vec3; size: Vec3 }
+  | { kind: 'cylinder'; at: Vec3; diameter: number; height: number }
+
+export interface SceneElement {
+  name: string
+  kind: 'part' | 'space' | 'unit'
+  title: string
+  purpose: string
+  component: string | null
+  part: string | null
+  /** Matriz 4 × 4 por filas. */
+  pose: number[]
+  solids: Solid[]
+}
+
+export interface SceneBody {
+  id: string
+  elements: SceneElement[]
+}
+
+export interface Hinge {
+  id: string
+  parent: string
+  child: string
+  turns: boolean
+  at: Vec3
+  axis: Vec3
+  low: number
+  high: number
+  start: number
+}
+
+export interface ProjectScene {
+  bodies: SceneBody[]
+  joints: Hinge[]
+  loose: { name: string; title: string; purpose: string }[]
+}

@@ -18,7 +18,8 @@ import {
 } from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { STLLoader } from 'three/addons/loaders/STLLoader.js'
-import type { Vec3 } from './types.ts'
+import { Rig, type Tone } from './rig.ts'
+import type { Angles, ProjectScene, Vec3 } from './types.ts'
 
 /** Un punto de la pieza y dónde cae en pantalla; `null` si no se ve. */
 export type Project = (point: Vec3) => { x: number; y: number } | null
@@ -70,6 +71,8 @@ export class Viewer {
   private flight = 0
   private loading = 0
   private bounds = new Box3()
+  private rig: Rig | null = null
+  private swing = 0
 
   constructor(canvas: HTMLCanvasElement, bed: Vec3, onDraw: (project: Project) => void) {
     this.canvas = canvas
@@ -102,11 +105,8 @@ export class Viewer {
   /** Enseña el STL. La cámara solo se mueve si la pieza es otra, no al cambiarle una medida. */
   async show(url: string, reframe: boolean): Promise<void> {
     const turn = ++this.loading
-    const response = await fetch(url)
-    if (!response.ok) throw new Error(`STL ${response.status}`)
-    const data = await response.arrayBuffer()
-    if (turn !== this.loading) return
-    const geometry = new STLLoader().parse(data)
+    const geometry = await readStl(url)
+    if (turn !== this.loading) return geometry.dispose()
     geometry.computeBoundingBox()
     this.clearPart()
     this.bounds = geometry.boundingBox ?? new Box3()
@@ -117,6 +117,49 @@ export class Viewer {
       new LineSegments(new EdgesGeometry(geometry, 25), this.edge),
     )
     if (reframe) this.frameAll()
+    this.draw()
+  }
+
+  /** Enseña un proyecto montado. Devuelve cuánto mide parado, o `null` si llegó otro antes. */
+  async showScene(scene: ProjectScene, stl: (part: string) => string, reframe: boolean): Promise<Vec3 | null> {
+    const turn = ++this.loading
+    const parts = new Set(scene.bodies.flatMap((body) => body.elements.flatMap((element) => element.part ?? [])))
+    const loaded = await Promise.all([...parts].map(async (part) => [part, await readStl(stl(part))] as const))
+    if (turn !== this.loading) {
+      for (const [, geometry] of loaded) geometry.dispose()
+      return null
+    }
+    this.clearPart()
+    this.rig = new Rig(scene, new Map(loaded))
+    this.rig.paint(this.scheme.matches)
+    this.bounds = this.rig.bounds()
+    const centre = this.bounds.getCenter(new Vector3())
+    this.part.position.set(-centre.x, -centre.y, -this.bounds.min.z)
+    this.part.add(this.rig.root)
+    if (reframe) this.frameAll()
+    this.draw()
+    return this.bounds.getSize(new Vector3()).toArray()
+  }
+
+  /** Lleva las articulaciones a esos grados, de golpe o acompañando con la vista. */
+  pose(angles: Angles, smooth: boolean): void {
+    cancelAnimationFrame(this.swing)
+    const rig = this.rig
+    if (!rig) return
+    const from = { ...rig.angles }
+    const start = performance.now()
+    const step = (now: number): void => {
+      const progress = smooth && !this.calm.matches ? Math.min(1, Math.max(0, now - start) / 480) : 1
+      const eased = 1 - (1 - progress) ** 4
+      rig.pose(Object.fromEntries(Object.entries(angles).map(([id, to]) => [id, (from[id] ?? to) + (to - (from[id] ?? to)) * eased])))
+      this.draw()
+      if (progress < 1) this.swing = requestAnimationFrame(step)
+    }
+    step(start)
+  }
+
+  highlight(names: string[], tone: Tone): void {
+    this.rig?.highlight(names, tone)
     this.draw()
   }
 
@@ -154,6 +197,7 @@ export class Viewer {
   dispose(): void {
     this.loading++
     cancelAnimationFrame(this.frame)
+    cancelAnimationFrame(this.swing)
     this.stopFlight()
     this.observer.disconnect()
     this.scheme.removeEventListener('change', this.paint)
@@ -196,6 +240,7 @@ export class Viewer {
     this.edge.color = new Color(palette.edge)
     this.grid.color = new Color(palette.grid)
     this.gridStrong.color = new Color(palette.gridStrong)
+    this.rig?.paint(this.scheme.matches)
     this.draw()
   }
 
@@ -258,9 +303,18 @@ export class Viewer {
   }
 
   private clearPart(): void {
+    cancelAnimationFrame(this.swing)
+    this.rig?.dispose()
+    this.rig = null
     for (const child of [...this.part.children]) {
       if (child instanceof Mesh || child instanceof LineSegments) child.geometry.dispose()
       this.part.remove(child)
     }
   }
+}
+
+async function readStl(url: string): Promise<BufferGeometry> {
+  const response = await fetch(url)
+  if (!response.ok) throw new Error(`STL ${response.status}`)
+  return new STLLoader().parse(await response.arrayBuffer())
 }
