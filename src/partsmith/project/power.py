@@ -122,9 +122,8 @@ def check_power(project: Project) -> Power:
 
 
 def ohms(wire: Wire) -> float:
-    """Resistencia de un cable de cobre, por la definición del calibre (ASTM B258)."""
-    diameter = 0.127 * math.pow(92, (36 - wire.awg) / 39)
-    return COPPER * (wire.length / 1000) / (math.pi * diameter**2 / 4)
+    """Resistencia de un cable de cobre."""
+    return COPPER * (wire.length / 1000) / (math.pi * wire.copper_mm**2 / 4)
 
 
 def ampacity_ma(awg: int) -> float:

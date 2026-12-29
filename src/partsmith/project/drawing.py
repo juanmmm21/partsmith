@@ -68,8 +68,7 @@ def paint(wire: Wire) -> str:
 
 def thickness(wire: Wire) -> float:
     """Más grueso el que más cobre lleva, sin llegar a la escala real."""
-    millimetres: float = 0.127 * 92 ** ((36 - wire.awg) / 39)
-    return round(1.2 + 1.3 * millimetres, 2)
+    return round(1.2 + 1.3 * wire.copper_mm, 2)
 
 
 # --- SVG -----------------------------------------------------------------------------------------

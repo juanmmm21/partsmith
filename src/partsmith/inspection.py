@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import math
 from collections import defaultdict
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -22,6 +22,7 @@ from partsmith.models import (
     FitSpec,
     HoleSpec,
     MeasuredHole,
+    Mounting,
     Printer,
     Report,
     Requirements,
@@ -38,6 +39,8 @@ CLASH_MM3 = 0.5
 # Un componente «puesto» toca la pieza o casi; más lejos está flotando y el encaje no dice nada.
 FLOATING_MM = 1.5
 FIT_PLAY = 0.1
+# Lo que la pieza puede asomar del sitio reservado: el ensamblaje tampoco ve menos.
+ROOM_PLAY = 0.1
 
 
 def inspect(
@@ -57,7 +60,13 @@ def inspect(
     findings += check_size(size, expect, requirements)
     findings += check_holes(holes, expect.holes, "the design")
     findings += check_holes(holes, requirements.holes, "the request")
-    findings += check_fits(shape, holes, expect.fits, requirements.must_fit, z_offset)
+    mounting = requirements.mounting
+    known = dict(COMPONENTS)
+    if mounting is not None:
+        known = {unit.component: unit.as_component() for unit in mounting.units} | known
+    findings += check_fits(shape, holes, expect.fits, requirements.must_fit, z_offset, known)
+    if mounting is not None:
+        findings += check_mounting(shape, holes, mounting, z_offset)
     findings += check_bed(size, printer)
     min_wall, wall_findings = check_walls(mesh, printer)
     findings += wall_findings
@@ -72,6 +81,7 @@ def inspect(
         needs_supports=needs_supports,
         triangles=len(mesh.triangles),
         holes=tuple(holes),
+        raised=round(z_offset, 4) + 0.0,
         findings=tuple(findings),
     )
 
@@ -235,6 +245,7 @@ def check_fits(
     fits: Sequence[FitSpec],
     must_fit: Sequence[str],
     z_offset: float,
+    components: Mapping[str, Component] = COMPONENTS,
 ) -> list[Finding]:
     placed = {fit.component for fit in fits}
     findings = [
@@ -243,21 +254,23 @@ def check_fits(
         if name not in placed
     ]
     for fit in fits:
-        known = COMPONENTS.get(fit.component)
+        known = components.get(fit.component)
         if known is None:
             findings.append(_error("fit", f"there is no component called {fit.component!r}"))
         else:
             findings.append(_check_fit(shape, holes, fit, known, z_offset))
             if known.approximate:
-                findings.append(
-                    Finding(
-                        check="fit",
-                        severity=Severity.NOTE,
-                        message=f"measure your {known.title} before printing. "
-                        f"The catalogue is only approximate here: {known.approximate}",
-                    )
-                )
+                findings.append(_measure_first(known))
     return findings
+
+
+def _measure_first(known: Component) -> Finding:
+    return Finding(
+        check="fit",
+        severity=Severity.NOTE,
+        message=f"measure your {known.title} before printing. "
+        f"Its measurements are only approximate here: {known.approximate}",
+    )
 
 
 def _check_fit(
@@ -288,17 +301,115 @@ def _check_fit(
                 "have no hole facing them in the part",
                 at,
             )
+    tight = _too_tight(shape, solid, known.title, at)
+    if tight is not None:
+        return tight
+    fastened = " and its screws line up" if fit.fasten and known.holes else ""
+    return _ok("fit", f"the {known.title} fits{fastened}")
+
+
+def _too_tight(shape: Any, solid: Any, what: str, at: Iterable[float]) -> Finding | None:
+    import cadquery as cq
+
     for axis, name in ((cq.Vector(FIT_PLAY, 0, 0), "X"), (cq.Vector(0, FIT_PLAY, 0), "Y")):
         if all(_common_volume(shape, solid.translate(axis * sign)) > CLASH_MM3 for sign in (1, -1)):
             return Finding(
                 check="fit",
                 severity=Severity.WARNING,
-                message=f"the {known.title} fits too tightly along {name}: leave 0.2 mm or more "
+                message=f"the {what} fits too tightly along {name}: leave 0.2 mm or more "
                 "on each side",
                 at=_point(at),
             )
-    fastened = " and its screws line up" if fit.fasten and known.holes else ""
-    return _ok("fit", f"the {known.title} fits{fastened}")
+    return None
+
+
+def check_mounting(
+    shape: Any, holes: Sequence[MeasuredHole], mounting: Mounting, z_offset: float
+) -> list[Finding]:
+    """Lo que lleva el cuerpo, donde lo pone el proyecto. Lo que declare el script no cuenta."""
+    import cadquery as cq
+
+    to_part = cq.Location(0, 0, z_offset) * mounting.to_script()
+    components = [unit.as_component() for unit in mounting.units]
+    locations = [to_part * cq.Location(*unit.at, *unit.rotate) for unit in mounting.units]
+    solids = [
+        known.solid().val().moved(location)
+        for known, location in zip(components, locations, strict=True)
+    ]
+    gaps = [float(shape.distance(solid)) for solid in solids]
+    held = [gap <= FLOATING_MM for gap in gaps]
+    findings: list[Finding] = []
+    for index, (unit, known) in enumerate(zip(mounting.units, components, strict=True)):
+        solid, name = solids[index], f"{unit.unit} ({known.title})"
+        where = solid.Center().toTuple()
+        clash = _common_volume(shape, solid)
+        if clash > CLASH_MM3:
+            findings.append(
+                _error(
+                    "fit",
+                    f"{name} hits the part where the project puts it ({clash:.0f} mm³)",
+                    where,
+                )
+            )
+            continue
+        if not held[index]:
+            support = next(
+                (
+                    other.unit
+                    for other, there, on in zip(mounting.units, solids, held, strict=True)
+                    if on and float(there.distance(solid)) <= FLOATING_MM
+                ),
+                None,
+            )
+            message = f"{name} is left floating {gaps[index]:.1f} mm away from the part"
+            findings.append(
+                _error("fit", message, where)
+                if support is None
+                else _warning("fit", f"{message}: only {support} is next to it", where)
+            )
+            continue
+        findings.append(
+            _too_tight(shape, solid, name, where)
+            or _ok("fit", f"{name} fits where the project puts it", where)
+        )
+        missing = _loose_holes(known, locations[index], holes)
+        if missing:
+            findings.append(
+                _warning(
+                    "fit",
+                    f"{missing} of the {len(known.holes)} screw holes of {name} have no hole "
+                    "facing them in the part: something else has to hold it",
+                    where,
+                )
+            )
+        elif not known.holes:
+            findings.append(
+                Finding(
+                    check="fit",
+                    severity=Severity.NOTE,
+                    message=f"{name} has no screw holes: look at what keeps it from falling out",
+                )
+            )
+    for known in {known.name: known for known in components}.values():
+        if known.approximate:
+            findings.append(_measure_first(known))
+    if mounting.room:
+        findings.append(_check_room(shape, mounting, to_part))
+    return findings
+
+
+def _check_room(shape: Any, mounting: Mounting, to_part: Any) -> Finding:
+    outside = shape.cut(mounting.room_solid(ROOM_PLAY).moved(to_part)).Solids()
+    volume = sum(piece.Volume() for piece in outside)
+    if volume <= CLASH_MM3:
+        return _ok("fit", f"stays inside the room reserved for {mounting.body}")
+    largest = max(outside, key=lambda piece: float(piece.Volume()))
+    return _warning(
+        "fit",
+        f"{volume:.0f} mm³ stick out of the room reserved for {mounting.body}: "
+        "put it in the project and see whether it hits anything",
+        largest.Center().toTuple(),
+    )
 
 
 def _common_volume(shape: Any, solid: Any) -> float:
@@ -550,6 +661,10 @@ def _ok(check: Any, message: str, at: Iterable[float] | None = None) -> Finding:
     return Finding(
         check=check, severity=Severity.OK, message=message, at=None if at is None else _point(at)
     )
+
+
+def _warning(check: Any, message: str, at: Iterable[float]) -> Finding:
+    return Finding(check=check, severity=Severity.WARNING, message=message, at=_point(at))
 
 
 def _error(check: Any, message: str, at: Iterable[float] | None = None) -> Finding:

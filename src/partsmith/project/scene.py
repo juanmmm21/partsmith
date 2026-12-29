@@ -8,12 +8,11 @@ from __future__ import annotations
 
 from typing import Literal
 
-from partsmith.catalog import Box, Cylinder
 from partsmith.errors import NotFoundError, ProjectError
-from partsmith.models import Model, Severity
+from partsmith.models import Model, Point, Severity, Shape, shape_of
 from partsmith.project.coherence import check_coherence, known_components
 from partsmith.project.kinematics import placement, start_angle, unit_axis
-from partsmith.project.models import Body, BoxShape, CylinderShape, Point, Project, Shape
+from partsmith.project.models import Body, Project
 from partsmith.store import Store
 
 
@@ -93,7 +92,7 @@ def scene(project: Project, store: Store) -> Scene:
                     purpose=unit.purpose,
                     component=component.name,
                     pose=_flat(place.at, place.rotate),
-                    solids=tuple(_shape(solid) for solid in component.solids),
+                    solids=tuple(shape_of(solid) for solid in component.solids),
                 )
             )
         return SceneBody(id=body.id, elements=tuple(elements))
@@ -140,10 +139,3 @@ def _flat(at: Point, rotate: tuple[float, float, float]) -> tuple[float, ...]:
 def _axis(axis: tuple[float, float, float]) -> tuple[float, float, float]:
     x, y, z = unit_axis(axis)
     return float(x), float(y), float(z)
-
-
-def _shape(solid: Box | Cylinder) -> Shape:
-    at = (solid.x, solid.y, solid.z)
-    if isinstance(solid, Box):
-        return BoxShape(kind="box", at=at, size=(solid.dx, solid.dy, solid.dz))
-    return CylinderShape(kind="cylinder", at=at, diameter=solid.diameter, height=solid.height)

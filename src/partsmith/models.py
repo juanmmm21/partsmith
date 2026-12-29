@@ -3,18 +3,151 @@
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import Annotated, Literal, Self
+from typing import Annotated, Any, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from partsmith.catalog import Box, Component, Cylinder, Kind, MountHole, Shaft
 
 Vec3 = tuple[float, float, float]
 # Límite de cordura para cualquier cota: por encima, el núcleo de CAD solo pierde tiempo.
 Millimetres = Annotated[float, Field(ge=-2000, le=2000, allow_inf_nan=False)]
+Point = tuple[Millimetres, Millimetres, Millimetres]
+Length = Annotated[float, Field(gt=0, le=2000, allow_inf_nan=False)]
+Number = Annotated[float, Field(allow_inf_nan=False)]
 ParamValue = bool | int | float
 
 
 class Model(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+# --- volúmenes como datos ------------------------------------------------------------------------
+
+
+class BoxShape(Model):
+    """Caja centrada en X e Y que arranca en la z de `at`, como en el catálogo."""
+
+    kind: Literal["box"]
+    at: Point
+    size: tuple[Length, Length, Length]
+
+    def as_solid(self) -> Box:
+        return Box(*self.at, *self.size)
+
+
+class CylinderShape(Model):
+    """Cilindro vertical que arranca en la z de `at`."""
+
+    kind: Literal["cylinder"]
+    at: Point
+    diameter: Length
+    height: Length
+
+    def as_solid(self) -> Cylinder:
+        return Cylinder(*self.at, self.diameter, self.height)
+
+
+class HoleShape(Model):
+    x: Millimetres
+    y: Millimetres
+    diameter: float = Field(gt=0, le=100)
+
+
+Shape = Annotated[BoxShape | CylinderShape, Field(discriminator="kind")]
+
+
+class ShaftLine(Model):
+    """El eje de salida de un motor: un punto por el que pasa y hacia dónde va."""
+
+    at: Point
+    axis: tuple[Number, Number, Number] = (0.0, 0.0, 1.0)
+
+    @model_validator(mode="after")
+    def _has_direction(self) -> Self:
+        if not any(self.axis):
+            raise ValueError("the axis has no direction")
+        return self
+
+
+def shape_of(solid: Box | Cylinder) -> Shape:
+    """El mismo volumen, en forma de dato."""
+    at = (solid.x, solid.y, solid.z)
+    if isinstance(solid, Box):
+        return BoxShape(kind="box", at=at, size=(solid.dx, solid.dy, solid.dz))
+    return CylinderShape(kind="cylinder", at=at, diameter=solid.diameter, height=solid.height)
+
+
+class Mounted(Model):
+    """Una unidad de un proyecto puesta en su cuerpo, con las medidas de su componente.
+
+    Las medidas viajan con ella: la caja no ve el proyecto y puede ser un componente propio.
+    """
+
+    unit: str = Field(max_length=60)
+    component: str = Field(max_length=60)
+    title: str = Field(max_length=200)
+    kind: Kind
+    frame: str = Field(max_length=4000)
+    solids: tuple[Shape, ...] = Field(min_length=1, max_length=40)
+    holes: tuple[HoleShape, ...] = Field(default=(), max_length=40)
+    mount_z: Millimetres = 0.0
+    shaft: ShaftLine | None = None
+    source: str = Field(default="", max_length=200)
+    approximate: str = Field(default="", max_length=400)
+    at: Point = (0.0, 0.0, 0.0)
+    rotate: tuple[Number, Number, Number] = (0.0, 0.0, 0.0)
+
+    def as_component(self) -> Component:
+        return Component(
+            name=self.component,
+            title=self.title,
+            kind=self.kind,
+            frame=self.frame,
+            solids=tuple(solid.as_solid() for solid in self.solids),
+            holes=tuple(MountHole(hole.x, hole.y, hole.diameter) for hole in self.holes),
+            source=self.source,
+            approximate=self.approximate,
+            mount_z=self.mount_z,
+            shaft=Shaft(self.shaft.at, self.shaft.axis) if self.shaft is not None else None,
+        )
+
+
+class Mounting(Model):
+    """Lo que un proyecto ya ha decidido de la pieza de un cuerpo, con sus propias cifras.
+
+    El script dibuja en el sistema del cuerpo, girado como se vaya a imprimir. Que no toque la
+    cama no importa: lo que se mueva la pieza al apoyarla se mide y se cuenta.
+    """
+
+    body: str = Field(max_length=60)
+    #: Cómo se gira la pieza, tal como se imprime, para llevarla al cuerpo (`Body.part_rotate`).
+    rotate: tuple[Number, Number, Number] = (0.0, 0.0, 0.0)
+    #: El sitio reservado, en el sistema del cuerpo. Vacío si ya no lo hay.
+    room: tuple[Shape, ...] = Field(default=(), max_length=40)
+    units: tuple[Mounted, ...] = Field(default=(), max_length=40)
+
+    def to_script(self) -> Any:
+        """Del sistema del cuerpo al del script: el mismo origen, girado como se imprime."""
+        import cadquery as cq
+
+        return cq.Location(0, 0, 0, *self.rotate).inverse
+
+    def room_solid(self, clearance: float = 0.0) -> Any:
+        """El sitio reservado, en el sistema del cuerpo."""
+        space = Component(
+            name=self.body,
+            title=self.body,
+            kind="other",
+            frame="",
+            solids=tuple(shape.as_solid() for shape in self.room),
+            holes=(),
+            source="",
+        )
+        return space.solid(clearance).val()
+
+
+# --- una pieza -----------------------------------------------------------------------------------
 
 
 class ParamSpec(Model):
@@ -78,6 +211,8 @@ class Requirements(Model):
     tolerance: float = Field(default=0.2, gt=0, le=5)
     holes: tuple[HoleSpec, ...] = Field(default=(), max_length=40)
     must_fit: tuple[str, ...] = Field(default=(), max_length=10)
+    #: Si es la pieza de un cuerpo de un proyecto: lo que lleva y dónde, lo diga el script o no.
+    mounting: Mounting | None = None
 
 
 class Printer(Model):
@@ -124,6 +259,8 @@ class Report(Model):
     needs_supports: bool
     triangles: int
     holes: tuple[MeasuredHole, ...] = ()
+    #: Lo que se movió la pieza en Z, desde donde la dibuja el script, para apoyarla en la cama.
+    raised: float = 0.0
     findings: tuple[Finding, ...] = ()
 
     @property

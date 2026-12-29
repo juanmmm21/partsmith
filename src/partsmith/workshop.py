@@ -148,7 +148,14 @@ class Workshop:
         *,
         trusted: bool,
     ) -> tuple[Report, dict[str, bytes]]:
-        request = pack({"script": script, "params": dict(params)})
+        mounting = requirements.mounting
+        request = pack(
+            {
+                "script": script,
+                "params": dict(params),
+                "mounting": None if mounting is None else mounting.model_dump(mode="json"),
+            }
+        )
         header, blobs = _answer(sandbox.run("build", request, trusted=trusted, limits=self.limits))
         if "error" in header:
             raise _script_error(header["error"])

@@ -53,6 +53,8 @@ _RULES = """\
 - Walls: {least:g} mm at the very least, {good:g} mm or more to be strong.
 - Overhangs up to {overhang:g}° from vertical and bridges up to {bridge:g} mm print without supports.
 - Leave 0.2 to 0.4 mm on each side of anything that has to slide in.
+- Say to yourself what holds each component: screws, a lid or a snug pocket. A part can pass every
+  check and still let a sensor fall out.
 - Break sharp outer corners with a fillet on vertical edges. Under a flat bottom use a chamfer, not a
   fillet.
 """
@@ -68,6 +70,12 @@ Sizes: {screws}. Source: {screw_source}.
 `component("sg90")` has `.size`, `.holes` (each with `.x`, `.y`, `.diameter`), `.mount_z` (height of
 the face that is screwed) and `.solid(clearance)`, its volume grown on every side, ready to cut.
 Every component is centred in XY with its lowest point at z = 0.
+
+Only in a part made for a body of a project (`from partsmith.kit import mounted, room`):
+`mounted("unit-id").solid(clearance)` is the volume of a component where the project puts it, and
+`room()` the space reserved for the part. Both are in the frame of the body, turned as the part is
+printed. Draw there: the part is laid on the bed afterwards. No need to repeat them in `fits`.
+`mounted("unit-id")` also has `.component` and `.location`, a cq.Location.
 
 {components}
 """

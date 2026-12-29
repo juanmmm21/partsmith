@@ -6,6 +6,7 @@ tiene campo aquí. Si lo tuviera, un cambio podría dejar dos versiones de la mi
 
 from __future__ import annotations
 
+import math
 from datetime import date
 from decimal import Decimal
 from enum import StrEnum
@@ -13,15 +14,21 @@ from typing import Annotated, Literal, Self
 
 from pydantic import Field, HttpUrl, model_validator
 
-from partsmith.catalog import Box, Component, Cylinder, Kind, MountHole, Shaft
-from partsmith.models import Millimetres, Model, Severity
+from partsmith.catalog import Component, Kind, MountHole, Shaft
+from partsmith.models import (
+    HoleShape,
+    Millimetres,
+    Model,
+    Number,
+    Point,
+    Severity,
+    ShaftLine,
+    Shape,
+)
 
 Id = Annotated[str, Field(pattern=r"^[a-z][a-z0-9-]{0,39}$")]
 Line = Annotated[str, Field(min_length=1, max_length=200)]
 Text = Annotated[str, Field(min_length=1, max_length=4000)]
-Number = Annotated[float, Field(allow_inf_nan=False)]
-Point = tuple[Millimetres, Millimetres, Millimetres]
-Length = Annotated[float, Field(gt=0, le=2000, allow_inf_nan=False)]
 
 
 # --- hojas de datos ------------------------------------------------------------------------------
@@ -142,51 +149,6 @@ class Datasheet(Model):
 
 
 # --- medidas de lo que no está en el catálogo ----------------------------------------------------
-
-
-class BoxShape(Model):
-    """Caja centrada en X e Y que arranca en la z de `at`, como en el catálogo."""
-
-    kind: Literal["box"]
-    at: Point
-    size: tuple[Length, Length, Length]
-
-    def as_solid(self) -> Box:
-        return Box(*self.at, *self.size)
-
-
-class CylinderShape(Model):
-    """Cilindro vertical que arranca en la z de `at`."""
-
-    kind: Literal["cylinder"]
-    at: Point
-    diameter: Length
-    height: Length
-
-    def as_solid(self) -> Cylinder:
-        return Cylinder(*self.at, self.diameter, self.height)
-
-
-class HoleShape(Model):
-    x: Millimetres
-    y: Millimetres
-    diameter: float = Field(gt=0, le=100)
-
-
-Shape = Annotated[BoxShape | CylinderShape, Field(discriminator="kind")]
-
-
-class ShaftLine(Model):
-    """El eje de salida de un motor: un punto por el que pasa y hacia dónde va."""
-
-    at: Point
-    axis: tuple[Number, Number, Number] = (0.0, 0.0, 1.0)
-
-    @model_validator(mode="after")
-    def _has_direction(self) -> Self:
-        if not any(self.axis):
-            raise ValueError("the axis has no direction")
-        return self
 
 
 class OwnComponent(Model):
@@ -383,6 +345,11 @@ class Wire(Model):
         if self.start == self.end:
             raise ValueError("a wire needs two different ends")
         return self
+
+    @property
+    def copper_mm(self) -> float:
+        """El diámetro del cobre, por la definición del calibre (ASTM B258)."""
+        return 0.127 * math.pow(92, (36 - self.awg) / 39)
 
 
 class Firmware(Model):

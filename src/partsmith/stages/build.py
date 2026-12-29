@@ -1,8 +1,8 @@
 """Primera fase: ejecuta el script de la pieza y devuelve el sólido, sin opinar sobre él.
 
-Es el único proceso que toca código ajeno. Entra por stdin `{script, params}` y sale por stdout el
-sólido en BREP y lo que el script dice esperar de sí mismo. Nada de lo que diga se da por bueno:
-lo mide la segunda fase, en otro proceso.
+Es el único proceso que toca código ajeno. Entra por stdin `{script, params, mounting}` y sale por
+stdout el sólido en BREP y lo que el script dice esperar de sí mismo. Nada de lo que diga se da por
+bueno: lo mide la segunda fase, en otro proceso.
 """
 
 from __future__ import annotations
@@ -14,6 +14,8 @@ import traceback
 from types import SimpleNamespace
 from typing import Any
 
+from partsmith import kit
+from partsmith.models import Mounting
 from partsmith.stages.limits import cap_resources
 from partsmith.wire import pack, unpack
 
@@ -44,8 +46,10 @@ def to_shape(result: Any) -> Any:
     return result
 
 
-def _run(script: str, params: dict[str, Any]) -> bytes:
+def _run(script: str, params: dict[str, Any], mounting: Any = None) -> bytes:
     import cadquery as cq
+
+    kit.use(None if mounting is None else Mounting.model_validate(mounting))
 
     # El propósito de esta fase es ejecutar código ajeno; la frontera es la caja, no este exec.
     namespace: dict[str, Any] = {"__name__": "part", "cq": cq}
@@ -66,7 +70,7 @@ def main() -> None:
     answer = os.dup(1)
     os.dup2(2, 1)
     try:
-        output = _run(request["script"], request["params"])
+        output = _run(request["script"], request["params"], request.get("mounting"))
     except MemoryError:
         output = pack({"error": {"type": "MemoryError", "message": "out of memory", "line": None}})
     except Exception as error:  # noqa: BLE001  # cualquier fallo del script es una respuesta

@@ -123,6 +123,12 @@ def _first_message(request: str, requirements: Requirements, previous: Part | No
         lines.append(f"It must have {hole.count} round holes of {hole.diameter:g} mm.")
     for name in requirements.must_fit:
         lines.append(f"It must hold the `{name}` from the catalogue: declare it in `fits`.")
+    if requirements.mounting is not None:
+        held = ", ".join(f"`{unit.unit}`" for unit in requirements.mounting.units) or "nothing"
+        lines.append(
+            f"It is the `{requirements.mounting.body}` of a project and holds {held}. Use "
+            "`mounted` from partsmith.kit for where each one goes: they cannot be moved."
+        )
     return "\n\n".join(lines)
 
 
