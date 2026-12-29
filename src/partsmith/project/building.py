@@ -290,7 +290,8 @@ class _Builder:
                 yield _issue(
                     Severity.WARNING,
                     f"at {self._step(now)}, nothing shows how {joint.child} goes on {joint.parent} "
-                    "with what both already carry: try an earlier step",
+                    "with what both already carry: if it snaps on, that is expected; if not, try "
+                    "an earlier step",
                     joint.child,
                     joint.parent,
                 )
