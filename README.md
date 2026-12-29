@@ -69,6 +69,7 @@ def expect(p):
 | One closed solid | The shape is valid and is a single body |
 | Size and holes | Measured on the solid and compared with `expect` |
 | Components | The real volume of the component is placed in the part: it must not collide or float, and its screw holes must line up |
+| Cables | In the part of a project: each cable, and the plug it already has, finds a way out from where it leaves its component |
 | Screws | In the part of a project: each screw has its hole, with the right diameter, grips without hitting the bottom, and there is room for its head and a screwdriver |
 | Print volume | Fits a Bambu Lab A1, 256 × 256 × 256 mm |
 | Wall thickness | Rays cast through the mesh. Under 0.8 mm is an error |
@@ -162,11 +163,13 @@ partsmith checks five things:
 
 Once there are wires, the project has a wiring diagram, drawn from the same pins and wires that are checked. Each component is a box with its pins, and each wire is one line with its own number, its colour and a thickness that follows its gauge. A list says where each number goes, and what to cut: colour, gauge and length. Where grounds or supplies would cover the drawing, they are cut short and carry the same number at both ends.
 
-When it is time to make the part of a body, partsmith gives the assistant a brief: the room it has, each component with its screw holes and shaft, the screws, the joints and the cables, all in the frame the part is drawn in. The part is then measured against what the project says, wherever the script claims things are. If a component moves or its screws change later, the project says that its part has to be made again.
+When it is time to make the part of a body, partsmith gives the assistant a brief: the room it has, each component with its screw holes and shaft, the screws, the joints and the cables, all in the frame the part is drawn in. The part is then measured against what the project says, wherever the script claims things are. If a component moves, or its screws or cables change later, the project says that its part has to be made again.
 
 Screws say what they hold: a component, or the horn of the motor that moves the part. Before there is a part, partsmith checks that they suit the holes of the component. On the finished part it checks that each one finds its hole and that its length works out: enough thread in the plastic, the insert, the nut or the component, without reaching the bottom. A horn can be put on at any angle, so its holes are matched to the part turned as needed.
 
-Loads, the path each cable takes, firmware, shopping and assembly steps can be written down, but partsmith does not verify them, and says so in every answer.
+Cables need a way out. partsmith knows what each wire measures with its insulation, and which plug has to go through because it is already on the cable. In the finished part it searches for the widest path from the component to the outside, or to the other component, and measures it from end to end. A closed box, a hole that is too narrow for the wire, or one that lets the wire through but not its plug is an error. What it does not see is cables of different components sharing a hole, or how tightly they bend.
+
+Loads, firmware, shopping and assembly steps can be written down, but partsmith does not verify them, and says so in every answer.
 
 The **Projects** section of the web page shows the result: everything mounted, a slider for each joint, the checks and the versions. Bought components are drawn dark, and the room kept for a part that does not exist yet is see-through. Choosing a collision puts the project in the pose where it happens. **Wiring** changes to the diagram, where choosing a problem lights up the wires it is about, and which can be saved as an SVG to print. From there you can go back to an earlier version; for any other change, ask your assistant.
 
@@ -254,7 +257,7 @@ src/partsmith/
   contract.py       reads PARAMS without running the script
   sandbox.py        the bubblewrap box
   stages/           what runs inside it: build, then inspect
-  inspection.py     the checks, with mesh.py, overhangs.py and screws.py
+  inspection.py     the checks, with mesh.py, overhangs.py, screws.py and cables.py
   render.py         the preview image
   catalog.py        components and screws, with their sources
   kit.py            what a script may import
