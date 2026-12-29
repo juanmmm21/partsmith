@@ -25,6 +25,7 @@ from partsmith.project.models import End
 from partsmith.project.planner import Changes, Planner, Review
 from partsmith.project.scene import Scene, drawable
 from partsmith.project.schematic import wired
+from partsmith.project.shopping import ShoppingList, countable
 from partsmith.project.store import SavedProject, VersionLine
 from partsmith.providers import PROVIDERS, Conversation, local_models, open_conversation
 from partsmith.templates import TEMPLATES
@@ -107,6 +108,8 @@ class ProjectOut(ProjectLine):
     note: str
     #: Que hay un esquema de cables que enseñar.
     wired: bool
+    #: Que se puede contar lo que hay que comprar.
+    listed: bool
     #: Lo que cambió esta versión respecto a la anterior.
     changes: Changes | None
     versions: tuple[VersionLine, ...]
@@ -289,6 +292,10 @@ def create_app(
             headers={"Content-Disposition": f'attachment; filename="{name}"'},
         )
 
+    @app.get("/api/projects/{identifier}/shopping")
+    def project_shopping(identifier: str, version: Version = None) -> ShoppingList:
+        return planner.shopping(identifier, version)
+
     @app.post("/api/projects/{identifier}/restore")
     def project_restore(identifier: str, body: RestoreIn) -> ProjectOut:
         return _whole(planner, planner.back_to(identifier, body.version))
@@ -338,6 +345,7 @@ def _whole(planner: Planner, saved: SavedProject) -> ProjectOut:
         **_line(saved),
         note=saved.note,
         wired=wired(saved.project),
+        listed=countable(saved.project),
         changes=planner.changes(saved),
         versions=planner.store.history(saved.id),
     )

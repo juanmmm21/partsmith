@@ -26,6 +26,17 @@ ARM = json.loads((Path(__file__).parent / "projects" / "robot-arm.json").read_te
 IDEA = {"title": "Idea", "request": "Something that waters my plants"}
 
 
+def test_the_shopping_list_of_a_project(web: TestClient, planner: Planner) -> None:
+    good = planner.start(camera()).saved.id
+    assert web.get(f"/api/projects/{good}").json()["listed"]
+    needs = web.get(f"/api/projects/{good}/shopping").json()["needs"]
+    assert {need["id"] for need in needs} >= {"sg90", "esp32-cam", "screw:m2x8"}
+    document = camera()
+    document["units"][0]["component"] = "ghost"
+    for wrong in (document, IDEA):
+        assert not web.get(f"/api/projects/{planner.start(wrong).saved.id}").json()["listed"]
+
+
 @pytest.fixture
 def planner(workshop: Workshop) -> Planner:
     return Planner(workshop.store)
