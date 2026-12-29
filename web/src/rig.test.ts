@@ -1,6 +1,6 @@
 import { Vector3 } from 'three'
 import { expect, test } from 'vitest'
-import { changeLines, named, projectVerdict, sorted, when } from './project.ts'
+import { PENDING, done, changeLines, named, projectVerdict, sorted, when } from './project.ts'
 import { Rig } from './rig.ts'
 import { projectLink, readRoute } from './route.ts'
 import type { Issue, ProjectScene, Review } from './types.ts'
@@ -83,6 +83,10 @@ test('the verdict never says more than what was checked', () => {
   expect(projectVerdict(review([issue('error')], { reach_mm: 9 }))).toBe('One thing to fix')
   expect(projectVerdict(review([issue('error'), issue('error')]))).toBe('2 things to fix')
   expect(projectVerdict(review([], { checked: ['coherence'] }))).toBe('Nothing to mount yet')
+})
+
+test('a stage that went well says so, and not that it is pending', () => {
+  for (const stage of ['coherence', 'assembly', 'wiring'] as const) expect(done(stage, null)).not.toBe(PENDING[stage])
 })
 
 test('issues keep their number when they are put in order', () => {

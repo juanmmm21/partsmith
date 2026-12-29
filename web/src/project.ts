@@ -5,6 +5,7 @@ import type { Angles, Changes, Issue, ProjectScene, ProjectStage, Review } from 
 /** Lo que quiere decir que una etapa haya salido sin errores. */
 export function done(stage: ProjectStage, scene: ProjectScene | null): string {
   if (stage === 'coherence') return 'The plan does not contradict itself'
+  if (stage === 'wiring') return 'No wire joins pins that do not go together'
   if (stage !== 'assembly') return PENDING[stage]
   const moves = scene?.joints.some((joint) => joint.turns)
   return moves ? 'Nothing takes the same place, and every joint makes its full travel' : 'Nothing takes the same place'
