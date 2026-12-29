@@ -11,7 +11,19 @@ from collections.abc import Iterable, Iterator
 
 from partsmith.catalog import COMPONENTS, Component
 from partsmith.models import Severity
-from partsmith.project.models import Datasheet, Fact, Issue, Joint, Project, Stage, Trust
+from partsmith.project.models import (
+    Datasheet,
+    Fact,
+    Issue,
+    Joint,
+    PinPlace,
+    Project,
+    Stage,
+    Trust,
+)
+
+#: Lo que puede salirse una patilla de las medidas del componente, que no cuentan los enchufes.
+PLUG_MM = 15.0
 
 
 def known_components(project: Project) -> dict[str, Component]:
@@ -28,6 +40,7 @@ def check_coherence(project: Project) -> list[Issue]:
         *_questions(project),
         *_components(project),
         *_pins(project),
+        *_pin_places(project),
         *_units(project),
         *_unverified(project),
         *_tree(project),
@@ -119,6 +132,33 @@ def _pins(project: Project) -> Iterator[Issue]:
                 )
 
 
+def _pin_places(project: Project) -> Iterator[Issue]:
+    known = known_components(project)
+    for sheet in project.datasheets:
+        if sheet.component not in known:
+            continue
+        low, high = known[sheet.component].bounds
+        away = [
+            pin.name
+            for pin in sheet.pins
+            if pin.place is not None
+            and any(
+                not bottom - PLUG_MM <= value <= top + PLUG_MM
+                for value, bottom, top in zip(pin.place.at, low, high, strict=True)
+            )
+        ]
+        if away:
+            yield _error(
+                f"the place of {', '.join(away)} is outside {sheet.component}: it goes in the "
+                f"frame of its measurements, from {_corner(low)} to {_corner(high)}",
+                sheet.component,
+            )
+
+
+def _corner(point: tuple[float, float, float]) -> str:
+    return f"({', '.join(f'{value:g}' for value in point)})"
+
+
 def _unverified(project: Project) -> Iterator[Issue]:
     """Lo que habrá que medir o confirmar, una línea por componente que se use."""
     sheets = {sheet.component: sheet for sheet in project.datasheets}
@@ -153,7 +193,9 @@ def _usual_figures(sheet: Datasheet) -> list[str]:
         actuator = sheet.actuator
         figures += [(name, getattr(actuator, name)) for name in type(actuator).model_fields]
     return [
-        name for name, fact in figures if isinstance(fact, Fact) and fact.trust is Trust.TYPICAL
+        name
+        for name, fact in figures
+        if isinstance(fact, Fact | PinPlace) and fact.trust is Trust.TYPICAL
     ]
 
 

@@ -55,6 +55,14 @@ class PinRole(StrEnum):
     PASSIVE = "passive"
 
 
+class PinPlace(Model):
+    """Por dónde sale el cable de un componente, en el sistema de sus medidas."""
+
+    at: Point
+    trust: Trust
+    source: Line
+
+
 class PinSheet(Model):
     """Una patilla. Las tensiones son las que da, si es `power-out` u `output`; si no, las que pide.
 
@@ -81,6 +89,8 @@ class PinSheet(Model):
     bus: bool = False
     #: Otra patilla del mismo componente a la que va unida por dentro, sin nada en medio.
     through: Line | None = None
+    #: Sin esto puede estar en cualquier sitio del componente, y el largo del cable se acota peor.
+    place: PinPlace | None = None
     #: Por qué no es un pin cualquiera: decide el arranque, lo usa la memoria, es solo de entrada…
     caution: str = Field(default="", max_length=200)
 
