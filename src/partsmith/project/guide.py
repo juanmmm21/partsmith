@@ -77,10 +77,15 @@ with or without motors.
    the travel: `panCommand(30)` in Arduino, `project.pan_command(30)` in MicroPython.
    partsmith runs it on a simulated board for ten seconds after the last of its `inputs`: write
    there what the person would do, so that every joint moves and every pin is used. The value of an
-   `analog` input goes from 0 to 1, and the one of a `pulse` is in microseconds. Then read
-   partsmith_project_firmware, which has the files to give the person.
-   In Arduino it imitates Servo, ESP32Servo, SCServo, Wire, WiFi and WebServer; in MicroPython,
-   `machine` and `time`. Another library is not an error, but then nothing is checked.
+   `analog` input goes from 0 to 1, the one of a `pulse` is in microseconds, and `temperature` and
+   `humidity` are the degrees and the percentage that the probe on that pin measures. Then read
+   partsmith_project_firmware, which has the files to give the person and what the screen says:
+   read it as they would.
+   In Arduino it imitates Servo, ESP32Servo, SCServo, Wire, SPI, WiFi, WebServer, OneWire,
+   DallasTemperature, DHT (the one by Adafruit), Adafruit_GFX and Adafruit_SSD1306; in MicroPython,
+   `machine`, `time`, `onewire`, `ds18x20`, `dht` and `ssd1306`. Another library is not an error, but
+   then nothing is checked, and neither are two probes on one pin. Tell the person which ones to
+   install: Arduino brings none of the probes or screens, and MicroPython lacks `ssd1306`.
 
 Send small changes with partsmith_project_change instead of the whole document.
 

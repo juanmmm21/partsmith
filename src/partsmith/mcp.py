@@ -366,7 +366,7 @@ def create_server(workshop: Workshop | None = None) -> MCPServer:
     async def project_firmware(project_id: str, version: int | None = None) -> Board:
         """The files for the board: the program, and the pins and travels partsmith takes from the
         project, which it has to include. With them, what the program did when it ran on a simulated
-        board: how far it takes each joint and what is wrong."""
+        board: how far it takes each joint, what its screen says and what is wrong."""
         return await run(lambda: planner.firmware(project_id, version))
 
     @server.tool(name="partsmith_project_manual", annotations=_READ)

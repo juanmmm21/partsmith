@@ -6,6 +6,7 @@ cuáles escucha y a qué ángulo lleva cada articulación. Solo se comprueba lo 
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field
 
@@ -39,9 +40,32 @@ _MOST_POSES = 400
 #: Tres maneras de encontrarse las entradas: a medias y en los dos extremos.
 _WORLDS = (
     World("the inputs of the project"),
-    World("everything it reads at its lowest", analog=0.0, level=0, pulse=0.0),
-    World("everything it reads at its highest", analog=1.0, level=1, pulse=20_000.0),
+    World(
+        "everything it reads at its lowest",
+        analog=0.0,
+        level=0,
+        pulse=0.0,
+        temperature=-1000,
+        humidity=0,
+    ),
+    World(
+        "everything it reads at its highest",
+        analog=1.0,
+        level=1,
+        pulse=20_000.0,
+        temperature=1000,
+        humidity=100,
+    ),
 )
+
+
+#: Pantallas distintas que se enseñan de cada una de las veces que se ejecuta.
+_MOST_SCREENS = 5
+#: Cómo se llaman las patillas de cada bus en quien está al otro lado.
+_BUS_PINS = {
+    "I2C": re.compile(r"(?i)(?<![a-z])(SDA|SCL)"),
+    "SPI": re.compile(r"(?i)(?<![a-z])(SCK|SCL|CLK|SCLK|SDA|DIN|MOSI|MISO|SDI|SDO)"),
+}
 
 
 class Moved(Model):
@@ -52,9 +76,19 @@ class Moved(Model):
     highest: float
 
 
+class Shown(Model):
+    """Lo que se lee en la pantalla en un momento, con ` | ` entre una fila y otra."""
+
+    #: Segundos desde que se enciende, y con qué entradas.
+    at: float
+    world: str
+    text: str
+
+
 class Behaviour(Model):
     issues: tuple[Issue, ...] = ()
     moves: tuple[Moved, ...] = ()
+    screens: tuple[Shown, ...] = ()
     #: Ha corrido entero y se ha podido mirar todo lo que mueve.
     counted: bool = False
 
@@ -106,6 +140,14 @@ class _Seen:
     asked: dict[str, list[tuple[float, int, str]]] = field(default_factory=dict)
     strangers: set[int] = field(default_factory=set)
     lost: set[str] = field(default_factory=set)
+    #: Los buses que ha puesto en marcha sin decir en qué patillas.
+    defaults: set[str] = field(default_factory=set)
+    #: Si escribe en la pantalla, y si lo hace en un color que no se ve.
+    wrote: bool = False
+    blank: bool = False
+    screens: list[Shown] = field(default_factory=list)
+    #: Lo que no cabe en la pantalla, y en qué mundo.
+    cut: dict[str, str] = field(default_factory=dict)
 
 
 class _Checker:
@@ -159,7 +201,7 @@ class _Checker:
         # Fuera de su recorrido ya hay algo que arreglar, y la postura no sería esa.
         if not judged:
             judged += self._hits(seen)
-        issues = [*judged, *self._not_seen(seen)]
+        issues = [*judged, *self._screen(seen), *self._not_seen(seen)]
         moves = tuple(
             Moved(
                 joint=name,
@@ -169,7 +211,12 @@ class _Checker:
             for name, asked in seen.asked.items()
         )
         moved = all(joint.id in seen.asked for joint in self._by_motor.values())
-        return Behaviour(issues=tuple(issues), moves=moves, counted=moved and not self._unnumbered)
+        return Behaviour(
+            issues=tuple(issues),
+            moves=moves,
+            screens=_first_screens(seen.screens),
+            counted=moved and not self._unnumbered,
+        )
 
     def _incoming(self) -> Iterator[Incoming]:
         known = {
@@ -210,6 +257,17 @@ class _Checker:
                 seen.strangers.add(event.number)
         if event.kind == "lost":
             seen.lost.add(event.value)
+        if event.kind == "default":
+            seen.defaults.add(event.value)
+        if event.kind == "wrote":
+            seen.wrote = True
+        if event.kind == "blank":
+            seen.blank = True
+        if event.kind == "screen":
+            shown = Shown(at=round(event.ms / 1000, 1), world=world.name, text=event.value)
+            seen.screens.append(shown)
+        if event.kind == "cut":
+            seen.cut.setdefault(event.value, world.name)
 
     def _moved_by(self, number: int) -> list[Joint]:
         """Las articulaciones cuyo motor escucha en la línea de esa patilla."""
@@ -219,6 +277,11 @@ class _Checker:
             for other in self._circuit.net_of[pin.key].pins
         }
         return [joint for motor, joint in self._by_motor.items() if motor in units]
+
+    def _is_on(self, pin: Pin, names: re.Pattern[str]) -> bool:
+        """Si esa patilla, o alguna con la que se une, se llama como las de un bus."""
+        pins = self._circuit.net_of[pin.key].pins
+        return any(names.search(one.sheet.name) for one in pins)
 
     def _ask(
         self, seen: _Seen, joint: Joint, drive: Drive, sent: float, event: Event, world: World
@@ -299,6 +362,40 @@ class _Checker:
                 angles=angles,
             )
 
+    def _screen(self, seen: _Seen) -> Iterator[Issue]:
+        board = self._firmware.board
+        if seen.blank:
+            yield _issue(
+                Severity.WARNING,
+                "the firmware writes on the screen in a colour it does not have, so nothing shows: "
+                "call `setTextColor(SSD1306_WHITE)` before writing",
+                board,
+            )
+        if seen.wrote and not seen.screens:
+            yield _issue(
+                Severity.WARNING,
+                "in the test the firmware writes on the screen and never sends it: call "
+                "`display()` in Arduino or `show()` in MicroPython after writing",
+                board,
+            )
+        if seen.cut:
+            text, world = next(iter(seen.cut.items()))
+            more = f" (and {len(seen.cut) - 1} more)" if len(seen.cut) > 1 else ""
+            yield _issue(
+                Severity.WARNING,
+                f"this does not fit on the screen, with {world}: {text!r}{more}",
+                board,
+            )
+        texts = [*(one.text for one in seen.screens), *seen.cut]
+        strange = sorted({letter for text in texts for letter in text if not letter.isascii()})
+        if strange:
+            yield _issue(
+                Severity.WARNING,
+                f"the screen has no {listed(strange)}: it shows other signs instead. Write it "
+                "without them",
+                board,
+            )
+
     def _not_seen(self, seen: _Seen) -> Iterator[Issue]:
         board = self._firmware.board
         undriven = [joint.id for joint in self._by_motor.values() if joint.drive is None]
@@ -333,6 +430,17 @@ class _Checker:
             for pin in dict.fromkeys(pin for pins in self._wired.values() for pin in pins)
             if not seen.touched & set(numbers(pin.sheet))
         ]
+        for bus in sorted(seen.defaults):
+            unsaid = [pin for pin in quiet if self._is_on(pin, _BUS_PINS[bus])]
+            if unsaid:
+                quiet = [pin for pin in quiet if pin not in unsaid]
+                yield _issue(
+                    Severity.WARNING,
+                    f"the firmware starts {bus} without saying on which pins, and partsmith does "
+                    f"not know the usual ones of this board: check that they are {listed(unsaid)}, "
+                    "or say them when starting it",
+                    board,
+                )
         if quiet:
             yield _issue(
                 Severity.WARNING,
@@ -352,6 +460,16 @@ class _Checker:
             "pose to the next",
             board,
         )
+
+
+def _first_screens(screens: list[Shown]) -> tuple[Shown, ...]:
+    """Las primeras distintas de cada mundo, que son las que dicen algo de cómo queda."""
+    kept: dict[str, dict[str, Shown]] = {}
+    for one in screens:
+        of_world = kept.setdefault(one.world, {})
+        if len(of_world) < _MOST_SCREENS:
+            of_world.setdefault(one.text, one)
+    return tuple(one for of_world in kept.values() for one in of_world.values())
 
 
 def _poses(asked: Mapping[str, list[tuple[float, int, str]]]) -> list[dict[str, float]]:

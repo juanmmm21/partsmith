@@ -19,7 +19,7 @@ from partsmith.project.building import Manual, check_building, manual, picture
 from partsmith.project.coherence import check_coherence
 from partsmith.project.drawing import paint
 from partsmith.project.fastening import check_fastening
-from partsmith.project.firmware import Files, Moved, check_firmware, firmware_files
+from partsmith.project.firmware import Files, Moved, Shown, check_firmware, firmware_files
 from partsmith.project.lengths import check_lengths
 from partsmith.project.loads import MotorLoad, check_loads, motorised
 from partsmith.project.models import Issue, Project, Stage
@@ -72,6 +72,8 @@ class Board(Model):
     issues: tuple[Issue, ...]
     #: Hasta dónde lleva cada articulación durante la prueba.
     moves: tuple[Moved, ...]
+    #: Lo que se lee en su pantalla, si tiene una que partsmith imita.
+    screens: tuple[Shown, ...] = ()
 
 
 class Changes(Model):
@@ -217,7 +219,12 @@ class Planner:
         if _wrong(check_wiring(project).issues):
             raise ProjectError("some wires are wrong: fix them before trying the firmware")
         behaviour = check_firmware(project, stored_meshes(self._parts))
-        return Board(files=files, issues=behaviour.issues, moves=behaviour.moves)
+        return Board(
+            files=files,
+            issues=behaviour.issues,
+            moves=behaviour.moves,
+            screens=behaviour.screens,
+        )
 
     def manual(self, identifier: str, version: int | None = None) -> Manual:
         """Los pasos del montaje, con lo que lleva cada uno, y lo que se mide antes de encender."""
