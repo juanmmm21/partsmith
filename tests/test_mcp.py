@@ -1,11 +1,15 @@
 from __future__ import annotations
 
+import os
+import socket
 import subprocess
 import sys
 from pathlib import Path
 from typing import Any
 
 import anyio
+import httpx
+import pytest
 from mcp import Client
 
 from conftest import needs_sandbox
@@ -76,6 +80,46 @@ def test_the_command_line(tmp_path: Path, capsys: Any, monkeypatch: Any) -> None
     assert main(["check", str(tmp_path / "missing.py")]) == 1
     assert main(["list"]) == 0
     assert "Corner bracket" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("options", "address"),
+    [
+        ([], "http://127.0.0.1:"),
+        (["--host", "0.0.0.0"], "http://127.0.0.1:"),
+        (["--host", "0.0.0.0", "--allow-host", "workshop"], "http://workshop:"),
+    ],
+)
+def test_serving_says_where_it_is(tmp_path: Path, options: list[str], address: str) -> None:
+    """Arrancaba en silencio: quien lo probaba por primera vez no sabía si iba ni dónde mirar."""
+    command = [sys.executable, "-m", "partsmith", "serve", "--port", "0", *options]
+    environment = os.environ | {"PARTSMITH_HOME": str(tmp_path)}
+    with subprocess.Popen(command, stdout=subprocess.PIPE, text=True, env=environment) as server:
+        try:
+            assert server.stdout is not None
+            line = server.stdout.readline()
+            assert line.startswith(f"partsmith is at {address}")
+            port = int(line.split()[3].rsplit(":", 1)[1])
+            answer = httpx.get(f"http://127.0.0.1:{port}/api/parts", timeout=10)
+            assert (answer.status_code, answer.json()) == (200, [])
+        finally:
+            server.terminate()
+
+
+def test_a_port_that_cannot_be_used(capsys: Any) -> None:
+    with socket.create_server(("127.0.0.1", 0)) as taken:
+        port = str(taken.getsockname()[1])
+        assert main(["serve", "--port", port]) == 1
+    assert f"port {port} is already in use; choose another one" in capsys.readouterr().err
+    assert main(["serve", "--port", "70000"]) == 1
+    assert main(["serve", "--host", "192.0.2.1"]) == 1
+    assert "cannot listen on 192.0.2.1" in capsys.readouterr().err
+
+
+def test_doctor_looks_at_everything(capsys: Any) -> None:
+    main(["doctor"])
+    lines = capsys.readouterr().out.splitlines()
+    assert [line.split(":")[0] for line in lines] == ["sandbox", "arduino", "web page", "parts"]
 
 
 def test_starting_does_not_load_the_cad(tmp_path: Path) -> None:

@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import argparse
+import errno
+import socket
 import sys
 from pathlib import Path
 
@@ -79,8 +81,36 @@ def _serve(options: argparse.Namespace) -> int:
     if not STATIC.is_dir():
         print("partsmith: the web page is not built; run `npm run build` in web/", file=sys.stderr)
     app = create_app(hosts=(*LOOPBACK, *options.allow_host))
-    uvicorn.run(app, host=options.host, port=options.port, log_level="warning", server_header=False)
+    family = socket.AF_INET6 if ":" in options.host else socket.AF_INET
+    try:
+        # Se abre aquí y no en uvicorn para decir la dirección solo cuando ya es verdad.
+        listener = socket.create_server((options.host, options.port), family=family)
+    except (OSError, OverflowError) as error:
+        print(f"partsmith: {_not_open(options.host, options.port, error)}", file=sys.stderr)
+        return 1
+    with listener:
+        print(
+            f"partsmith is at {_address(options, listener.getsockname()[1])}  (Ctrl+C to stop)",
+            flush=True,
+        )
+        config = uvicorn.Config(app, log_level="warning", server_header=False)
+        uvicorn.Server(config).run(sockets=[listener])
     return 0
+
+
+def _address(options: argparse.Namespace, port: int) -> str:
+    """La dirección que se escribe en el navegador: la de escuchar en todas partes no vale."""
+    if options.host in ("0.0.0.0", "::"):
+        host = options.allow_host[0] if options.allow_host else "127.0.0.1"
+    else:
+        host = f"[{options.host}]" if ":" in options.host else options.host
+    return f"http://{host}:{port}"
+
+
+def _not_open(host: str, port: int, error: OSError | OverflowError) -> str:
+    if isinstance(error, OSError) and error.errno == errno.EADDRINUSE:
+        return f"port {port} is already in use; choose another one with --port"
+    return f"cannot listen on {host}, port {port}: {error}"
 
 
 def _mcp(_: argparse.Namespace) -> int:
@@ -141,6 +171,8 @@ def _list(_: argparse.Namespace) -> int:
 
 
 def _doctor(_: argparse.Namespace) -> int:
+    from partsmith.api import STATIC
+
     ready = sandbox.available()
     if ready:
         print("sandbox: ready")
@@ -153,6 +185,8 @@ def _doctor(_: argparse.Namespace) -> int:
         )
     # Solo hace falta para probar programas de Arduino: que falte no estropea nada más.
     print(f"arduino: {'ready' if can_compile() else 'missing, install g++ to try sketches'}")
+    built = STATIC.is_dir()
+    print(f"web page: {'ready' if built else 'not built, run `npm ci && npm run build` in web/'}")
     print(f"parts: {Workshop().store.parts}")
     return 0 if ready else 1
 
