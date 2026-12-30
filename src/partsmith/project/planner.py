@@ -27,6 +27,7 @@ from partsmith.project.power import check_power
 from partsmith.project.scene import Scene, scene
 from partsmith.project.schematic import Schematic, schematic
 from partsmith.project.shopping import ShoppingList, shopping
+from partsmith.project.stability import Standing, check_stability
 from partsmith.project.stages import outdated
 from partsmith.project.store import ProjectStore, SavedProject
 from partsmith.project.trial import Trial, trial_of
@@ -63,6 +64,8 @@ class Review(Model):
     reach_mm: float | None = None
     #: Lo que el peso le pide a cada motor en su peor postura.
     motors: tuple[MotorLoad, ...] = ()
+    #: Cómo se tiene en pie lo que se apoya sin sujetar, en su peor postura.
+    standing: tuple[Standing, ...] = ()
 
 
 class Board(Model):
@@ -130,6 +133,10 @@ class Planner:
         done = [Stage.COHERENCE]
         reach = None
         motors: tuple[MotorLoad, ...] = ()
+        standing: tuple[Standing, ...] = ()
+        # Lo que no tiene motores no carga peso, y lo sujeto no vuelca: decir que falta sería pedir
+        # algo que no existe.
+        pointless = set() if motorised(project) else {Stage.LOADS}
         # Sin coherencia, lo demás mediría otra cosa. Una etapa sin nada que mirar no se da por
         # comprobada: sin cuerpos no hay montaje, y sin cables no hay cableado.
         coherent = not _wrong(issues)
@@ -144,6 +151,13 @@ class Planner:
             motors = loads.motors
             if loads.counted:
                 done.append(Stage.LOADS)
+            stability = check_stability(project, stored_meshes(self._parts), self._parts.find)
+            issues += stability.issues
+            standing = stability.standing
+            if stability.counted:
+                done.append(Stage.STABILITY)
+            if not stability.free:
+                pointless.add(Stage.STABILITY)
         if coherent and project.wires:
             wiring = check_wiring(project).issues
             # Un cable corto no cambia por dónde va la corriente: no impide calcularla.
@@ -172,13 +186,11 @@ class Planner:
             issues=issues,
             checked=tuple(done),
             not_checked=tuple(
-                stage
-                for stage in Stage
-                # Sin motores no hay peso que mirar: decir que falta sería pedir algo que no existe.
-                if stage not in done and (stage is not Stage.LOADS or motorised(project))
+                stage for stage in Stage if stage not in done and stage not in pointless
             ),
             reach_mm=None if reach is None else round(reach, 1),
             motors=motors,
+            standing=standing,
         )
 
     def preview(

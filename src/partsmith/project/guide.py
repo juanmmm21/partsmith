@@ -38,6 +38,9 @@ with or without motors.
    A lid or a tray stays on because of something: say its screws, or in its step how it is held.
    If it has motors, `motors` says what the weight asks of each one in its worst pose, and what it can
    keep up. Do it again once the parts exist: until then their plastic is a guess.
+   `standing` says how far it can lean before it tips over, in its worst pose, standing on its lowest
+   points. If something holds it to a table, a wall or a ceiling, say what in `anchored` of that body:
+   without it, it has to stand by itself.
 5. **Make the parts** one body at a time. First decide how it will be printed: `part_rotate` is the
    turn that takes the printed part to its place in the body. List its screws in `fasteners`, each
    with the `unit` it holds, or the `joint` whose horn it goes to. Then read partsmith_project_brief,
@@ -119,6 +122,8 @@ Low voltage only, from a bought power supply. No mains wiring and no home-made l
   distance from the axis of `measured_from` to that point. With `"measure": "payload"` and `least` in
   g or kg, that weight hangs from the tip when the motors are checked.
 - `up` is the way up seen from the base body, `[0, 0, 1]` unless it hangs on a wall or a ceiling.
+- `anchored` says what holds a body where it is, such as "two screws into the wall". Whether that is
+  strong enough is not checked: tell the person.
 - `drive` says what the servo of a joint is sent: `at_zero` for 0°, which depends on how the horn is put
   on, and `per_degree` more for each degree. They are microseconds for a servo with pulses. On a
   serial bus they are steps, and `bus_id` is its number.

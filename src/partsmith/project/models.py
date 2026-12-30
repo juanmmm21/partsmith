@@ -309,6 +309,8 @@ class Body(Model):
     space: tuple[Shape, ...] = Field(default=(), max_length=40)
     holds: tuple[Placement, ...] = Field(default=(), max_length=40)
     fasteners: tuple[Fastener, ...] = Field(default=(), max_length=40)
+    #: Qué lo sujeta a la mesa, la pared o lo que sea. Vacío, se apoya sin más y no puede volcar.
+    anchored: str = Field(default="", max_length=200)
 
     @model_validator(mode="after")
     def _one_volume(self) -> Self:
@@ -592,6 +594,7 @@ class Stage(StrEnum):
     COHERENCE = "coherence"
     ASSEMBLY = "assembly"
     LOADS = "loads"
+    STABILITY = "stability"
     WIRING = "wiring"
     POWER = "power"
     FIRMWARE = "firmware"
