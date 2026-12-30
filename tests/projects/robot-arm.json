@@ -725,6 +725,7 @@
   "bodies": [
     {
       "id": "base",
+      "anchored": "a clamp on the edge of the desk, or screws through the base",
       "space": [
         {
           "kind": "box",

@@ -183,9 +183,8 @@ def test_different_projects_are_checked_the_same_way(
     assert review.ok, review.issues
     # Las cargas solo cuentan donde hay motores: en los demás ni están hechas ni faltan.
     loads = {Stage.LOADS} if document.get("joints") else set()
-    assert set(review.checked) == {Stage.COHERENCE, Stage.ASSEMBLY, Stage.WIRING, Stage.POWER} | (
-        loads
-    )
+    looked = {Stage.COHERENCE, Stage.ASSEMBLY, Stage.STABILITY, Stage.WIRING, Stage.POWER}
+    assert set(review.checked) == looked | loads
     # Lo que aún no se comprueba se dice siempre.
     assert set(review.checked) | set(review.not_checked) == set(Stage) - {Stage.LOADS} | loads
     assert Stage.FIRMWARE in review.not_checked
