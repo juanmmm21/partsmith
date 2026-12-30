@@ -144,3 +144,9 @@ def test_every_template_says_what_it_is() -> None:
     for template in TEMPLATES.values():
         assert len(template.summary) <= 60
         assert 3 <= len(template.specs) <= 6
+
+
+def test_the_screen_ends_level_with_its_frame(workshop: Workshop) -> None:
+    """8,5 mm del cristal a la placa, según el plano: medio menos y la pantalla queda hundida."""
+    assert workshop.make_from_template("lcd-frame").report.size[2] == 8.5
+    assert workshop.make_from_template("lcd-frame", {"sunk": 2}).report.size[2] == 10.5

@@ -15,14 +15,19 @@ PARAMS = {
     },
 }
 LENGTH, WIDTH = 80.0, 36.0
-# From the front of the screen to the face of its board.
-SCREEN = 8.5
+# From the back of the module to the front of its board.
+BOARD = 6.5
+
+
+def top_of(p):
+    # The screen ends up level with the front, or sunk behind it.
+    return component("lcd-1602").size[2] - BOARD + p.sunk
 
 
 def build(p):
     # Printed face down: the front of the panel is the side on the bed.
     lcd = component("lcd-1602")
-    top = SCREEN + p.sunk
+    top = top_of(p)
     panel = cq.Workplane().box(
         LENGTH + 2 * p.border, WIDTH + 2 * p.border, p.thickness, centered=(True, True, False)
     )
@@ -37,14 +42,14 @@ def build(p):
 
 
 def expect(p):
-    top = SCREEN + p.sunk
+    top = top_of(p)
     return {
         "size": (LENGTH + 2 * p.border, WIDTH + 2 * p.border, top),
         "holes": [{"diameter": 1.6, "count": 4}],
         "fits": [
             {
                 "component": "lcd-1602",
-                "at": (0, 0, top + 6.5),
+                "at": (0, 0, top + BOARD),
                 "rotate": (180, 0, 0),
                 "fasten": True,
             }
