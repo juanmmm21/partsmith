@@ -10,7 +10,7 @@ Nobody has fixed the size of the arm, so it is assumed: 250 mm from the shoulder
 
 ## Decision
 
-**A project can bring its own components.** They are boxes, cylinders and holes with a source, the same measurements the catalogue uses, but as data: nothing runs to read them. A name lives in the catalogue or in the project, never in both.
+**A project can bring its own components.** They are boxes, cylinders and holes with a source, the same measurements the catalogue uses, but as data: nothing runs to read them. If a name is in both, the project goes on with its own measurements and the report says so: the catalogue grows with each version, and that cannot change a project somebody already has.
 
 **The servo is the ST3215 at 12 V, in all five joints.** It is rated for 0.98 N·m and stalls at 2.94. The usual hobby servos (MG996R, DS3218, MG90S) only publish the stall torque, which a motor cannot hold, and the copies in circulation disagree on the rest. The ST3215 also reports its position and its load, and the servos are chained with one cable instead of three wires each to the board.
 

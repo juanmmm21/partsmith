@@ -18,7 +18,7 @@ There are three ways in, over the same engine:
 - **An MCP server**, so an assistant you already use can design parts for you, or plan a project made of several.
 - **A command line** for ready-made parts and for scripts you write yourself.
 
-You bring the AI: a Claude or OpenAI key, a model running on your computer, or your own assistant through MCP. Without any of them, the six ready-made parts still work.
+You bring the AI: a Claude or OpenAI key, a model running on your computer, or your own assistant through MCP. Without any of them, the fifteen ready-made parts still work.
 
 ## How it works
 
@@ -84,12 +84,16 @@ These checks are geometry. They do not simulate loads, and they do not replace l
 
 The AI does not have to remember what an SG90 measures. Components and metric screws come with their dimensions and where each figure was taken from:
 
-- **Boards:** ESP32-DevKitC V4, ESP32-CAM, Raspberry Pi Pico
-- **Cameras and sensors:** Raspberry Pi Camera Module 3, HC-SR04
-- **Actuators:** SG90
+- **Boards:** Arduino Uno R3 and Nano, Raspberry Pi 4, 5, Zero 2 W and Pico, ESP32-DevKitC V4, D1 mini
+- **Cameras:** ESP32-CAM, Raspberry Pi Camera Module 3
+- **Sensors:** HC-SR04 (distance), HC-SR501 (motion), DHT11 and DHT22 (temperature and humidity)
+- **Motors:** SG90 and MG996R servos, 28BYJ-48 and NEMA 17 steppers, TT gear motor
+- **Screens:** 0.96 inch OLED, LCD 1602
+- **Drivers:** L298N, PCA9685, a board with two relays
+- **Other:** 400-point breadboard
 - **Screws:** M2, M2.5, M3, M4 and M5, with clearance, pilot, insert, head and nut sizes
 
-Some figures are not in any official drawing, or change between manufacturers. Those are marked as approximate, and the report tells you to measure your own unit before printing.
+Some figures are not in any official drawing, or change between manufacturers. Those are marked as approximate, and the report tells you to measure your own unit before printing. A project can also bring its own components, and its measurements are the ones used if the catalogue has another with the same name.
 
 ### The sandbox
 
@@ -110,15 +114,17 @@ python3 -m venv .venv && .venv/bin/pip install .
 .venv/bin/partsmith doctor
 ```
 
-`doctor` says whether the sandbox works on your computer. The commands below assume the environment is active (`source .venv/bin/activate`).
+It takes about 2 GB, almost all of it the CAD library. `doctor` says whether the sandbox works on your computer and whether the web page is built. The commands below assume the environment is active (`source .venv/bin/activate`).
 
 ## Use
 
 ### Web
 
 ```bash
-partsmith serve        # http://127.0.0.1:8760
+partsmith serve
 ```
+
+It prints the address to open, `http://127.0.0.1:8760` unless you choose another.
 
 Press **Connect your AI** to choose the service and paste a key. The key stays in that browser and travels with each design request. The server uses it and forgets it: it is never written to disk or to a log.
 
@@ -220,7 +226,16 @@ Standoff  7.4 × 7.4 × 25 mm  1 g
   ok    0.3 cm² on the bed
 ```
 
-It then prints the paths of the STL, the STEP file and the preview. `partsmith check hook.py reach=40` does the same with your own script, such as the hook above. The ready-made parts are `esp32-tray`, `servo-bracket`, `camera-plate`, `corner-bracket`, `cable-comb` and `standoff`.
+It then prints the paths of the STL, the STEP file and the preview. `partsmith check hook.py reach=40` does the same with your own script, such as the hook above.
+
+| Ready-made part | |
+| --- | --- |
+| `project-box`, `box-lid` | A box with a cable hole, and the lid that screws onto it. Give both the same length, width and wall |
+| `esp32-tray`, `uno-plate`, `pi-plate` | An open case for an ESP32-DevKitC, and bases for an Arduino Uno and a Raspberry Pi 4 or 5 |
+| `servo-bracket`, `stepper-bracket` | Hold an SG90 or a NEMA 17 |
+| `camera-plate`, `lcd-frame`, `ultrasonic-mount` | Hold a Raspberry Pi camera, a 16 × 2 LCD or an HC-SR04 |
+| `corner-bracket`, `standoff`, `cable-comb` | Join, separate and keep cables in order |
+| `wall-hook`, `phone-stand` | For the house |
 
 ![Preview image of the servo bracket](docs/screenshots/preview-servo-bracket.png)
 
@@ -310,6 +325,7 @@ No printer, AI key or network is needed to run the tests.
 ## Troubleshooting
 
 - **`doctor` says bubblewrap cannot create user namespaces.** Ubuntu 24.04 and later block them for programs without an AppArmor profile. Add a profile for `/usr/bin/bwrap` with the `userns` permission, or set `kernel.apparmor_restrict_unprivileged_userns=0` if you accept that for the whole system. Inside a container, namespaces have to be allowed from outside.
+- **"Port 8760 is already in use".** Another program has it, or partsmith is already running. Choose another one: `partsmith serve --port 8761`.
 - **The page answers "Invalid host header".** It was opened with a name the server does not know. Start it with `--allow-host` and that name.
 - **The local model does not appear in the list.** partsmith asks for `/models` at the address in `PARTSMITH_LOCAL_URL`. Check that the model server is running and that the address ends in `/v1`.
 - **"The model ran out of room before finishing".** The instructions, the script, its corrections and any reasoning share one context, and Ollama may start with 4,096 tokens. Raise it, for example with `OLLAMA_CONTEXT_LENGTH=16384`.
