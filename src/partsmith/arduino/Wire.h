@@ -4,11 +4,22 @@
 
 class TwoWire : public Stream {
  public:
+  // Como en la placa, lo que se diga una vez en marcha ya no cambia las patillas.
   bool begin(int sda = -1, int scl = -1, uint32_t = 0) {
-    if (sda >= 0) sim::drive(sda);
-    if (scl >= 0) sim::drive(scl);
+    if (begun_) return true;
+    begun_ = true;
+    if (sda >= 0) sda_ = sda;
+    if (scl >= 0) scl_ = scl;
+    if (sda_ >= 0) sim::drive(sda_);
+    if (scl_ >= 0) sim::drive(scl_);
+    if (sda_ < 0 || scl_ < 0) sim::say("default", 0, "I2C");
     return true;
   }
+  bool setPins(int sda, int scl) {
+    sda_ = sda, scl_ = scl;
+    return true;
+  }
+  bool end() { begun_ = false; return true; }
   void setClock(uint32_t) {}
   void beginTransmission(int) {}
   uint8_t endTransmission(bool = true) { sim::spend(100); return 0; }
@@ -17,6 +28,7 @@ class TwoWire : public Stream {
   int read() override { return left_ > 0 ? (left_--, 0) : -1; }
 
  private:
-  int left_ = 0;
+  int left_ = 0, sda_ = -1, scl_ = -1;
+  bool begun_ = false;
 };
 inline TwoWire Wire;
