@@ -17,6 +17,7 @@ import types
 from collections.abc import Callable
 from typing import Any, NoReturn
 
+from partsmith.stages import devices
 from partsmith.stages.limits import cap_resources
 
 NAME = "<firmware>"
@@ -37,6 +38,7 @@ class _World:
         self.analogs: dict[int, float] = {}
         self.pulses: dict[int, float] = {}
         self.levels: dict[int, int] = {}
+        self.sensors: dict[tuple[str, int], float] = {}
         self.typed: list[str] = []
         self.pins: dict[int, Pin] = {}
         self.timers: list[Timer] = []
@@ -94,10 +96,19 @@ class _World:
             self.analogs[pin] = float(value)
         elif kind == "pulse":
             self.pulses[pin] = float(value)
+        elif kind in ("temperature", "humidity"):
+            self.sensors[kind, pin] = float(value)
         elif kind == "level":
             before, self.levels[pin] = self.levels.get(pin), int(float(value))
             if pin in self.pins and before != self.levels[pin]:
                 self.pins[pin].changed()
+
+    def sensed(self, kind: str, pin: int, low: float, high: float) -> float:
+        """Un sensor no da más de lo que mide, diga lo que diga el mundo de la prueba."""
+        rest = self.rest[kind]
+        usual = {"temperature": 20.0, "humidity": 50.0}[kind]
+        value = self.sensors.get((kind, pin), usual if rest is None else rest)
+        return min(max(value, low), high)
 
 
 world: _World
@@ -127,7 +138,8 @@ class Pin:
         self._pull = pull
         if mode in (Pin.OUT, Pin.OPEN_DRAIN):
             self._out = True
-            world.say("mode", self.number, 1)
+            # En drenador abierto solo baja la línea: no choca con quien también la baja.
+            world.say("mode", self.number, 1 if mode == Pin.OUT else 2)
             if value is not None:
                 self._send(value)
         else:
@@ -285,12 +297,14 @@ class I2C:
     """Un bus sin nadie al otro lado: todo contesta, y con ceros."""
 
     def __init__(self, *_: Any, scl: Any = None, sda: Any = None, **__: Any) -> None:
+        if scl is None or sda is None:
+            world.say("default", 0, "I2C")
         for pin in (scl, sda):
             if pin is not None:
                 PWM(pin)
 
     def scan(self) -> list[int]:
-        return []
+        return list(range(0x08, 0x78))
 
     def readfrom(self, _: int, many: int, *__: Any) -> bytes:
         world.spend(100)
@@ -306,6 +320,30 @@ class I2C:
 
     def writeto_mem(self, *_: Any, **__: Any) -> None:
         world.spend(100)
+
+
+class SPI:
+    """Se manda, y lo que vuelve son ceros."""
+
+    MSB, LSB = 0, 1
+
+    def __init__(self, *_: Any, sck: Any = None, mosi: Any = None, miso: Any = None, **__: Any):
+        if sck is None:
+            world.say("default", 0, "SPI")
+        for pin in (sck, mosi):
+            if pin is not None:
+                Pin(pin, Pin.OUT)
+        if miso is not None:
+            Pin(miso, Pin.IN)
+
+    def init(self, *_: Any, **__: Any) -> None: ...
+
+    def write(self, data: Any) -> None:
+        world.spend(len(data))
+
+    def read(self, many: int, *_: Any) -> bytes:
+        world.spend(many)
+        return bytes(many)
 
 
 class UART:
@@ -371,8 +409,9 @@ def _modules(project: str) -> dict[str, types.ModuleType]:
     )
     machine = module(
         "machine",
-        **{one.__name__: one for one in (Pin, PWM, ADC, Timer, I2C, UART)},
+        **{one.__name__: one for one in (Pin, PWM, ADC, Timer, I2C, SPI, UART)},
         SoftI2C=I2C,
+        SoftSPI=SPI,
         time_pulse_us=_pulse,
         reset=reset,
         freq=lambda *_: 160_000_000,
@@ -382,7 +421,7 @@ def _modules(project: str) -> dict[str, types.ModuleType]:
     exec(compile(project, "<project>", "exec"), vars(generated))
     micropython = module("micropython", const=lambda value: value, native=lambda f: f)
     made = {"time": time, "utime": time, "machine": machine, "umachine": machine}
-    return made | {"project": generated, "micropython": micropython}
+    return made | devices.modules(world) | {"project": generated, "micropython": micropython}
 
 
 def _line(error: BaseException) -> int:
@@ -431,7 +470,8 @@ def main() -> None:
         world.finish("missing")
     except AttributeError as error:
         # Puede ser un despiste o algo que la placa tiene y este `machine` no.
-        ours = getattr(error.obj, "__module__", None) == __name__ or error.obj in modules.values()
+        whose = getattr(error.obj, "__module__", None)
+        ours = whose in (__name__, devices.__name__) or error.obj in modules.values()
         world.say("missing" if ours else "error", _line(error), str(error)[:500])
         world.finish("error")
     except Exception as error:  # noqa: BLE001  # cualquier fallo del programa es una respuesta
