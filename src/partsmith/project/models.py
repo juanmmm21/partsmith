@@ -438,33 +438,44 @@ class Wire(Model):
         return 0.127 * math.pow(92, (36 - self.awg) / 39)
 
 
+#: Lo que se puede leer en una patilla, y entre qué valores.
+_MEASURED = {
+    "level": (0.0, 1.0),
+    "analog": (0.0, 1.0),
+    "pulse": (0.0, 1e6),
+    "temperature": (-55.0, 125.0),
+    "humidity": (0.0, 100.0),
+}
+
+
 class Input(Model):
     """Algo que le pasa a la placa mientras se prueba el programa: lo que haría la persona."""
 
     #: Segundos desde que se enciende.
     at: float = Field(ge=0, le=120)
     #: Una línea por el puerto serie, una visita a su página, o lo que se lee en una patilla: un
-    #: nivel (0 o 1), una tensión (de 0 a 1, parte de la máxima) o un pulso, en microsegundos.
-    kind: Literal["serial", "http", "level", "analog", "pulse"]
+    #: nivel (0 o 1), una tensión (de 0 a 1, parte de la máxima), un pulso, en microsegundos, o lo
+    #: que mide el sensor que hay en ella: grados o tanto por ciento de humedad.
+    kind: Literal["serial", "http", "level", "analog", "pulse", "temperature", "humidity"]
     value: str = Field(min_length=1, max_length=500, pattern=r"^[^\t\r\n]+$")
     #: La patilla de la placa, con el nombre de su hoja.
     pin: Line | None = None
 
     @model_validator(mode="after")
     def _on_a_pin(self) -> Self:
-        read = self.kind in ("level", "analog", "pulse")
+        read = self.kind in _MEASURED
         if read != (self.pin is not None):
             raise ValueError(
-                "level, analog and pulse need the pin they are read on; the rest, none"
+                f"{', '.join(_MEASURED)} need the pin they are read on; the rest, none"
             )
         if read:
             try:
                 number = float(self.value)
             except ValueError:
                 raise ValueError(f"the value of a {self.kind} is a number") from None
-            most = 1 if self.kind != "pulse" else 1e6
-            if not 0 <= number <= most:
-                raise ValueError(f"the value of a {self.kind} goes from 0 to {most:g}")
+            least, most = _MEASURED[self.kind]
+            if not least <= number <= most:
+                raise ValueError(f"the value of a {self.kind} goes from {least:g} to {most:g}")
         return self
 
 

@@ -175,6 +175,13 @@ class World:
     analog: float | None = None
     level: int | None = None
     pulse: float | None = None
+    #: Grados y tanto por ciento. Cada sensor los deja en lo que puede medir.
+    temperature: float | None = None
+    humidity: float | None = None
+
+    def rest(self) -> dict[str, float | None]:
+        kinds = ("analog", "level", "pulse", "temperature", "humidity")
+        return {kind: getattr(self, kind) for kind in kinds}
 
 
 @dataclass(frozen=True, slots=True)
@@ -243,7 +250,7 @@ def _python(program: Program, world: World) -> Outcome:
         "source": program.source,
         "project": program.project,
         "stop_us": program.stop_us,
-        "rest": {"analog": world.analog, "level": world.level, "pulse": world.pulse},
+        "rest": world.rest(),
         "inputs": [[one.us, one.kind, one.number, one.value] for one in program.incoming],
     }
     try:
@@ -263,7 +270,7 @@ def _stuck(error: SandboxError) -> Outcome:
 
 def _read(answer: bytes) -> Outcome:
     events = []
-    for row in answer.decode(errors="replace").splitlines():
+    for row in answer.decode(errors="replace").split("\n"):
         cells = row.split("\t", 3)
         if len(cells) == 4 and cells[0].isdigit() and re.fullmatch(r"-?\d+", cells[2]):
             events.append(Event(int(cells[0]), cells[1], int(cells[2]), cells[3]))
@@ -424,7 +431,7 @@ def _unit_source(sketch: str) -> str:
 
 def _native(binary: bytes, program: Program, world: World) -> Outcome:
     rows = [f"{program.stop_us}\tstop\t0\t"]
-    for name, value in (("analog", world.analog), ("level", world.level), ("pulse", world.pulse)):
+    for name, value in world.rest().items():
         if value is not None:
             rows.append(f"0\trest-{name}\t0\t{value}")
     rows += [f"{one.us}\t{one.kind}\t{one.number}\t{one.value}" for one in program.incoming]
