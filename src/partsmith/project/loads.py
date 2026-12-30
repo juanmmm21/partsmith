@@ -7,22 +7,20 @@ sale de la pieza terminada; mientras no la hay, se calcula como si su sitio rese
 from __future__ import annotations
 
 import itertools
-from collections.abc import Callable, Iterator, Mapping, Sequence
-from dataclasses import dataclass
+from collections.abc import Iterator, Mapping
 
 import numpy as np
 from pydantic import Field
 
-from partsmith.inspection import estimate_filament
 from partsmith.mesh import Floats
-from partsmith.models import Model, Part, Printer, Severity
+from partsmith.models import Model, Severity
 from partsmith.project.assembly import Meshes
 from partsmith.project.circuit import listed
-from partsmith.project.coherence import known_components, require_coherent
-from partsmith.project.collisions import joined, shape_mesh
-from partsmith.project.extremes import Function, climb, starting_poses
-from partsmith.project.kinematics import moved, placement, pose_text, start_angle, unit_axis
+from partsmith.project.coherence import require_coherent
+from partsmith.project.extremes import Function, climb, simplest, starting_poses
+from partsmith.project.kinematics import pose_text, start_angle, unit_axis
 from partsmith.project.models import ActuatorSheet, Body, Issue, Joint, Project, Stage
+from partsmith.project.weights import Find, Hanging, payload_of, turned, weigh
 
 #: De gramos por milímetro a N·mm.
 _GRAVITY = 9.80665e-3
@@ -57,22 +55,11 @@ class Loads(Model):
     counted: bool = False
 
 
-@dataclass(frozen=True, slots=True)
-class _Weight:
-    """Los gramos de un cuerpo y su momento (gramos por posición), en su sistema."""
-
-    grams: float
-    moment: Floats
-
-    def plus(self, grams: float, at: Floats) -> _Weight:
-        return _Weight(self.grams + grams, self.moment + grams * at)
-
-
 def motorised(project: Project) -> bool:
     return any(joint.actuator for joint in project.joints)
 
 
-def check_loads(project: Project, meshes: Meshes, find: Callable[[str], Part | None]) -> Loads:
+def check_loads(project: Project, meshes: Meshes, find: Find) -> Loads:
     require_coherent(project, "weighing it")
     if not motorised(project):
         return Loads()
@@ -80,35 +67,23 @@ def check_loads(project: Project, meshes: Meshes, find: Callable[[str], Part | N
 
 
 class _Scales:
-    def __init__(
-        self, project: Project, meshes: Meshes, find: Callable[[str], Part | None]
-    ) -> None:
+    def __init__(self, project: Project, meshes: Meshes, find: Find) -> None:
         self._project = project
         self._up = unit_axis(project.up)
-        self._below: dict[str, list[Joint]] = {body.id: [] for body in project.bodies}
-        for joint in project.joints:
-            self._below[joint.parent].append(joint)
         self._above = {joint.child: joint for joint in project.joints}
         self._sheets = {sheet.component: sheet for sheet in project.datasheets}
         self._units = {unit.id: unit for unit in project.units}
-        #: Lo que se mueve y no se sabe lo que pesa.
-        self._unknown: list[str] = []
-        #: Cuerpos cuyo plástico se calcula por su sitio reservado.
-        self._guessed: list[str] = []
-        self._moving = {
+        weights = weigh(project, meshes, find, most=True)
+        self._payload = payload_of(project)
+        self._hanging = Hanging(project, weights, self._payload)
+        self._below = self._hanging.below
+        moving = {
             body.id for joint in project.joints if joint.actuator for body in self._under(joint)
         }
-        self._weights = {body.id: self._weigh(body, meshes, find) for body in project.bodies}
-        self._payload = max(
-            (
-                (goal.least or 0) * (1000 if goal.unit == "kg" else 1)
-                for goal in project.goals
-                if goal.measure == "payload"
-            ),
-            default=0.0,
-        )
-
-    # --- lo que pesa cada cosa ---
+        carried = [(body.id, weights[body.id]) for body in project.bodies if body.id in moving]
+        #: Lo que se mueve y no se sabe lo que pesa.
+        self._unknown = [name for _, weight in carried for name in weight.unknown]
+        self._guessed = [name for name, weight in carried if weight.guessed]
 
     def _under(self, joint: Joint) -> list[Body]:
         """Los cuerpos que mueve una articulación."""
@@ -117,54 +92,7 @@ class _Scales:
             names.extend(below.child for below in self._below[name])
         return [bodies[name] for name in names]
 
-    def _weigh(self, body: Body, meshes: Meshes, find: Callable[[str], Part | None]) -> _Weight:
-        weight = _Weight(0.0, np.zeros(3))
-        moves = body.id in self._moving
-        if body.part is not None:
-            part, mesh = find(body.part), meshes(body.part)
-            if part is not None and mesh is not None:
-                pose = placement(body.part_at, body.part_rotate)
-                weight = weight.plus(part.report.filament_g, moved(mesh.centroid, pose))
-            elif moves:
-                self._unknown.append(body.id)
-        elif body.space:
-            room = joined([shape_mesh(shape.as_solid(), 0.0) for shape in body.space])
-            weight = weight.plus(estimate_filament(room, Printer()), room.centroid)
-            if moves:
-                self._guessed.append(body.id)
-        components = known_components(self._project)
-        for place in body.holds:
-            name = self._units[place.unit].component
-            if name not in self._sheets:
-                if moves:
-                    self._unknown.append(place.unit)
-                continue
-            mass = self._sheets[name].mass_g
-            solids = joined([shape_mesh(solid, 0.0) for solid in components[name].solids])
-            at = moved(solids.centroid, placement(place.at, place.rotate))
-            weight = weight.plus(mass.value + mass.spread, at)
-        return weight
-
     # --- el par ---
-
-    def _hanging(self, body: str, loaded: bool) -> float:
-        grams = self._weights[body].grams + (self._payload if self._carries(body, loaded) else 0)
-        return grams + sum(self._hanging(joint.child, loaded) for joint in self._below[body])
-
-    def _carries(self, body: str, loaded: bool) -> bool:
-        tip = self._project.tip
-        return loaded and tip is not None and tip.body == body
-
-    def _moment(self, body: str, turns: Mapping[str, Floats], loaded: bool) -> Floats:
-        """Gramos por posición de un cuerpo y lo que cuelga de él, en su sistema, por postura."""
-        total = self._weights[body].moment
-        if self._carries(body, loaded) and self._project.tip is not None:
-            total = total + self._payload * np.asarray(self._project.tip.at)
-        rows = np.asarray(total)[None, :]
-        for joint in self._below[body]:
-            inner = _turned(joint, self._moment(joint.child, turns, loaded), turns)
-            rows = rows + inner + self._hanging(joint.child, loaded) * np.asarray(joint.at)
-        return rows
 
     def _worst(self, joint: Joint) -> tuple[float, dict[str, float]]:
         """El mayor par, en N·m, y la postura. Exacto con una articulación; con más, se busca."""
@@ -183,8 +111,8 @@ class _Scales:
             turns = {one.id: angles[:, column] for column, one in enumerate(turning)}
             up = self._up[None, :]
             for one in reversed(above):
-                up = _turned(one, up, turns, back=True)
-            weight = _turned(joint, self._moment(joint.child, turns, loaded), turns)
+                up = turned(one, up, turns, back=True)
+            weight = turned(joint, self._hanging.moment(joint.child, turns, loaded), turns)
             pull = np.einsum("ij,j->i", np.cross(weight, -up), axis)
             return np.broadcast_to(sign * _GRAVITY * pull, (len(angles),))
 
@@ -200,7 +128,7 @@ class _Scales:
         most = max(float(best.max()) for _, best, _ in found)
         enough = most * (1 - _SAME)
         poses = [
-            _simplest(value, angles[best >= enough], turning, enough)
+            simplest(value, angles[best >= enough], turning, enough)
             for value, best, angles in found
             if best.max() >= enough
         ]
@@ -242,7 +170,7 @@ class _Scales:
         return MotorLoad(
             joint=joint.id,
             motor=motor,
-            hanging_g=round(self._hanging(joint.child, loaded=True), 1),
+            hanging_g=round(self._hanging.grams(joint.child, loaded=True), 1),
             torque=round(torque, 4),
             holds=None if holds is None else round(holds, 4),
             rated=sheet is not None and sheet.rated_torque is not None,
@@ -323,30 +251,6 @@ class _Scales:
             f"for the motors only weight is counted, standing still with ({x:g}, {y:g}, {z:g}) "
             "up: not speed, friction, pushes, screws or cables",
         )
-
-
-def _simplest(value: Function, poses: Floats, joints: Sequence[Joint], enough: float) -> Floats:
-    """De unas posturas, la que menos mueve, con lo que no cuenta donde empieza."""
-    starts = np.array([start_angle(joint) for joint in joints])
-    for column, start in enumerate(starts):
-        tried = poses.copy()
-        tried[:, column] = start
-        poses = np.where((value(tried) >= enough)[:, None], tried, poses)
-    return np.asarray(poses[np.argmin(np.abs(poses - starts).sum(axis=1))])
-
-
-def _turned(
-    joint: Joint, points: Floats, turns: Mapping[str, Floats], *, back: bool = False
-) -> Floats:
-    """Vectores del hijo vistos desde el padre, una postura por fila; con `back`, al revés."""
-    if joint.kind != "revolute":
-        return points
-    axis = unit_axis(joint.axis)
-    angle = np.radians(turns[joint.id])[:, None] * (-1 if back else 1)
-    along = (points @ axis)[:, None] * axis
-    return np.asarray(
-        along + (points - along) * np.cos(angle) + np.cross(axis, points) * np.sin(angle)
-    )
 
 
 def _issue(

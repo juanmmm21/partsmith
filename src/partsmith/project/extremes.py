@@ -44,6 +44,16 @@ def climb(value: Function, angles: Floats, joints: Sequence[Joint]) -> tuple[Flo
     return best, angles
 
 
+def simplest(value: Function, poses: Floats, joints: Sequence[Joint], enough: float) -> Floats:
+    """De unas posturas, la que menos mueve, con lo que no cuenta donde empieza."""
+    starts = np.array([start_angle(joint) for joint in joints])
+    for column, start in enumerate(starts):
+        tried = poses.copy()
+        tried[:, column] = start
+        poses = np.where((value(tried) >= enough)[:, None], tried, poses)
+    return np.asarray(poses[np.argmin(np.abs(poses - starts).sum(axis=1))])
+
+
 def _limits(joints: Sequence[Joint]) -> tuple[Floats, Floats]:
     return (
         np.array([joint.low for joint in joints], dtype=np.float64),
