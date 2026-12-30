@@ -16,6 +16,8 @@ The program is the one piece of a project that can break it after everything fit
 
 **It runs three times**: with the `inputs` of the project, and with everything it reads at its lowest and at its highest.
 
+**Probes and screens behave as theirs do when it matters.** A DS18B20 gives 85 °C to a program that reads it before asking it to measure, and a DHT22 gives the same reading for two seconds. A probe never goes past what its sheet says it measures, not even in the runs with everything at its lowest and at its highest. A screen keeps each letter and where it falls, not its pixels: that is enough to say what it reads, what is cut at the edge, and the usual slips, such as text without a colour, without `display()`, or with accents that its one-byte letters do not have.
+
 **What is not known is not an error.** A library or a function that partsmith does not imitate leaves the stage unchecked, and says which one. The same happens if a joint never moves in the test.
 
 ## Alternatives
@@ -27,6 +29,8 @@ The program is the one piece of a project that can break it after everything fit
 ## Consequences
 
 - Needs `g++` for Arduino. Without it the stage is not checked. MicroPython needs nothing else.
+- Not checked on a screen: drawings, other fonts, and text written on top of other text or of a drawing. Two probes on one pin are not imitated, and neither is a probe that does not answer.
+- An I2C or SPI bus started without its pins uses the usual ones of the board, which partsmith does not know: it says which ones they have to be.
 - Not checked: the real libraries, memory, the radio, timing, the speed of each servo and the way from one pose to the next.
 - The program runs in the same process that writes down what it does, so one written on purpose to deceive could do it. It would only deceive whoever wrote it: a program still cannot leave the sandbox.
 - The simulated MicroPython is Python underneath: something that a small board does not support may work here.
