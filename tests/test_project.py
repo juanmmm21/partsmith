@@ -201,11 +201,18 @@ def test_measurements_live_in_one_place() -> None:
     document["components"] = [flux() | {"id": "sg90"}, flux(), flux()]
     assert problems(document) == [
         "there is more than one component called 'flux'",
-        "the catalogue already has the measurements of 'sg90': "
-        "use those, or another name if yours is a different one",
     ]
+
+
+def test_a_growing_catalogue_does_not_change_a_saved_project() -> None:
+    """El catálogo crece con cada versión: lo que un proyecto midió por su cuenta sigue valiendo."""
+    document = arm()
+    document["components"] = [flux() | {"id": "sg90"}]
     project = Project.model_validate(document)
-    assert known_components(project)["sg90"] is COMPONENTS["sg90"]
+    assert known_components(project)["sg90"].size == (40, 20, 5)
+    assert known_components(project)["hc-sr04"] is COMPONENTS["hc-sr04"]
+    notes = [issue for issue in check_coherence(project) if "also has 'sg90'" in issue.message]
+    assert [note.severity for note in notes] == [Severity.NOTE]
 
 
 @pytest.mark.parametrize(

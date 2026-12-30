@@ -65,7 +65,7 @@ def inspect(
     mounting = requirements.mounting
     known = dict(COMPONENTS)
     if mounting is not None:
-        known = {unit.component: unit.as_component() for unit in mounting.units} | known
+        known |= {unit.component: unit.as_component() for unit in mounting.units}
     findings += check_fits(shape, holes, expect.fits, requirements.must_fit, z_offset, known)
     if mounting is not None:
         findings += check_mounting(shape, mesh, holes, mounting, z_offset)

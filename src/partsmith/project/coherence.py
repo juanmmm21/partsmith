@@ -30,9 +30,10 @@ PLUG_MM = 15.0
 def known_components(project: Project) -> dict[str, Component]:
     """Las medidas a las que puede referirse una unidad: las del catálogo y las del proyecto.
 
-    Si un nombre está en los dos sitios manda el catálogo, y la comprobación lo da por error.
+    Si un nombre está en los dos sitios mandan las del proyecto: el catálogo crece con cada
+    versión, y un proyecto guardado tiene que seguir midiendo lo mismo.
     """
-    return {own.id: own.as_component() for own in project.components} | COMPONENTS
+    return COMPONENTS | {own.id: own.as_component() for own in project.components}
 
 
 def check_coherence(project: Project) -> list[Issue]:
@@ -128,9 +129,10 @@ def _questions(project: Project) -> Iterator[Issue]:
 def _components(project: Project) -> Iterator[Issue]:
     for own in project.components:
         if own.id in COMPONENTS:
-            yield _error(
-                f"the catalogue already has the measurements of {own.id!r}: "
-                "use those, or another name if yours is a different one",
+            yield _issue(
+                Severity.NOTE,
+                f"the catalogue also has {own.id!r}: this project goes on with its own "
+                "measurements. Take it out of `components` to use those of the catalogue",
                 own.id,
             )
 
