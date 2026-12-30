@@ -153,10 +153,11 @@ Any MCP client that starts a local server works the same way. The assistant read
 
 Ask your assistant for something with several parts and bought components, such as a camera that turns, a tank level sensor or a robot. It asks what only you know, chooses the components and keeps every decision in partsmith as one document with all its versions. You can change your mind later and see what that affects.
 
-partsmith checks five things:
+partsmith checks six things:
 
 - **The document does not contradict itself.** Every name exists, every component is mounted somewhere, a wire goes to a pin that is there and a motor can turn as far as its joint needs.
 - **It fits and it moves.** Components, parts and the room reserved for parts still to be designed are placed and moved through the travel of each joint, looking for collisions. The axis of each motor has to match its joint. If the project states a reach, it is measured.
+- **It does not tip over.** With the weight of every part and component, it looks for the pose where the whole thing is closest to falling, with and without the load it lifts, and says how many degrees it can lean. Falling by itself is an error, and falling within 10° is a warning. What is clamped or screwed to something says so, and is not checked.
 - **The wires join pins that go together.** Everything joined by wires, or inside a component, is looked at as one line. It finds short circuits, a 5 V signal on a 3.3 V pin, two supplies joined, components that get no power or do not share ground, and pins used twice by mistake. The voltages come from the datasheets in the project, and what they do not say is reported as not checked.
 - **The wires are long enough.** For each wire between two mounted components, it finds the pose of the joints that takes its ends farthest apart. A wire that cannot reach is an error, and one that would be left tight is a warning. If nothing says where a pin is, it can be anywhere in its component, and the report says when that matters. The distance is a straight line, so a cable that goes round a part needs more.
 - **The supply, the connectors and the wires carry the current.** What each component takes is followed back to its supply, so the first wire of a chain counts everything behind it. It finds a supply that is too small, a connector or a wire that is too thin, and long wires that leave too little voltage at the end. Motors are counted twice, at their rated load and stuck: the first has to fit, and the second is a warning.

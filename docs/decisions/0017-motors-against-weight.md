@@ -26,5 +26,5 @@ A servo is sold by its stall torque, which it gives for a moment before overheat
 ## Consequences
 
 - A project without motors has nothing to check here, and the stage does not show up as pending.
-- Not checked: acceleration, friction, pushes, screws and cables, the sideways load on the shaft, and whether the whole thing tips over.
+- Not checked: acceleration, friction, pushes, screws and cables, the sideways load on the shaft, and whether the whole thing tips over (that is ADR 0019).
 - The worst pose may be one the machine cannot reach without hitting itself. Then the figure is on the safe side.
