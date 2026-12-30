@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 import { readLines, sentence } from './api.ts'
-import { decimals, shelve, size, verdict } from './format.ts'
-import type { Finding, Part, Report } from './types.ts'
+import { decimals, grouped, shelve, size, verdict } from './format.ts'
+import type { Component, ComponentKind, Finding, Part, Report } from './types.ts'
 
 function stream(...chunks: Uint8Array[]): ReadableStream<Uint8Array> {
   return new ReadableStream({
@@ -45,4 +45,17 @@ test('a new measurement replaces the design it comes from', () => {
   const part = (id: string, design: string) => ({ id, design }) as Part
   const shelf = [part('1', 'a'), part('2', 'b')]
   expect(shelve(shelf, part('3', 'b')).map((p) => p.id)).toEqual(['3', '1'])
+})
+
+test('every kind of component has its group, and empty groups are left out', () => {
+  const kinds: Record<ComponentKind, true> = {
+    board: true, servo: true, motor: true, camera: true, sensor: true,
+    display: true, driver: true, supply: true, other: true,
+  }
+  const components = (Object.keys(kinds) as ComponentKind[]).map(
+    (kind): Component => ({ name: kind, title: kind, kind, size: [1, 1, 1], source: '', approximate: '' }),
+  )
+  const names = grouped(components).flatMap((group) => group.items.map((item) => item.name))
+  expect(names.sort()).toEqual(Object.keys(kinds).sort())
+  expect(grouped(components.slice(0, 1)).map((group) => group.title)).toEqual(['Boards'])
 })

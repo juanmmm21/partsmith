@@ -1,4 +1,4 @@
-import type { Part, Report, Vec3 } from './types.ts'
+import type { Component, ComponentKind, Part, Report, Vec3 } from './types.ts'
 
 export const number = (value: number) => String(Math.round(value * 100) / 100)
 
@@ -21,4 +21,21 @@ export function decimals(step: number): number {
 /** Una entrada por diseño: la medida nueva de una pieza ocupa el sitio de la anterior. */
 export function shelve(parts: Part[], fresh: Part): Part[] {
   return [fresh, ...parts.filter((part) => part.design !== fresh.design)]
+}
+
+const GROUPS: [string, ComponentKind[]][] = [
+  ['Boards', ['board']],
+  ['Motors', ['servo', 'motor']],
+  ['Sensors and cameras', ['sensor', 'camera']],
+  ['Screens', ['display']],
+  ['Drivers and power', ['driver', 'supply']],
+  ['Other', ['other']],
+]
+
+/** Los componentes por grupos, en el orden del catálogo y sin grupos vacíos. */
+export function grouped(components: Component[]): { title: string; items: Component[] }[] {
+  return GROUPS.map(([title, kinds]) => ({
+    title,
+    items: components.filter((component) => kinds.includes(component.kind)),
+  })).filter((group) => group.items.length > 0)
 }

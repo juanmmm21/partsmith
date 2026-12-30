@@ -47,9 +47,13 @@ export interface Template {
   summary: string
 }
 
+export type ComponentKind =
+  | 'board' | 'servo' | 'motor' | 'camera' | 'sensor' | 'display' | 'driver' | 'supply' | 'other'
+
 export interface Component {
   name: string
   title: string
+  kind: ComponentKind
   size: Vec3
   source: string
   approximate: string

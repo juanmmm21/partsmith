@@ -1,4 +1,5 @@
-import { useId, useRef, useState } from 'react'
+import { useId, useMemo, useRef, useState } from 'react'
+import { grouped } from '../format.ts'
 import type { Component, DesignStep, Part } from '../types.ts'
 import { ArrowUp, Check, Close, Plus, Spark, Stop } from './icons.tsx'
 
@@ -20,6 +21,7 @@ export function Composer({ part, components, sandbox, connected, step, problem, 
   const [change, setChange] = useState(true)
   const menu = useRef<HTMLDivElement>(null)
   const menuId = useId()
+  const groups = useMemo(() => grouped(components), [components])
   const working = step !== null
   const changing = part !== null && change
 
@@ -92,26 +94,31 @@ export function Composer({ part, components, sandbox, connected, step, problem, 
               {holding.length > 0 ? 'Add' : 'Must hold'}
             </button>
             <div id={menuId} ref={menu} popover="auto" className="menu">
-              {components.map((component) => {
-                const on = holding.includes(component.name)
-                return (
-                  <button
-                    key={component.name}
-                    type="button"
-                    aria-pressed={on}
-                    onClick={() => {
-                      setHolding(on ? holding.filter((item) => item !== component.name) : [...holding, component.name])
-                      menu.current?.hidePopover()
-                    }}
-                  >
-                    <span>
-                      <strong>{component.title}</strong>
-                      <small>{component.size.map((side) => Math.round(side * 10) / 10).join(' × ')} mm</small>
-                    </span>
-                    {on && <Check />}
-                  </button>
-                )
-              })}
+              {groups.map((group) => (
+                <section key={group.title} aria-label={group.title}>
+                  <h3>{group.title}</h3>
+                  {group.items.map((component) => {
+                    const on = holding.includes(component.name)
+                    return (
+                      <button
+                        key={component.name}
+                        type="button"
+                        aria-pressed={on}
+                        onClick={() => {
+                          setHolding(on ? holding.filter((item) => item !== component.name) : [...holding, component.name])
+                          menu.current?.hidePopover()
+                        }}
+                      >
+                        <span>
+                          <strong>{component.title}</strong>
+                          <small>{component.size.map((side) => Math.round(side * 10) / 10).join(' × ')} mm</small>
+                        </span>
+                        {on && <Check />}
+                      </button>
+                    )
+                  })}
+                </section>
+              ))}
             </div>
           </>
         )}
