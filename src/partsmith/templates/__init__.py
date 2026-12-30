@@ -39,6 +39,17 @@ TEMPLATES: dict[str, Template] = {
         ),
         Template("cable-comb", "Cable comb", "Keeps cables side by side, screwed to a surface"),
         Template("standoff", "Standoff", "Spacer tube for a metric screw"),
+        Template("project-box", "Project box", "Box with a cable hole and posts for its lid"),
+        Template("box-lid", "Box lid", "Lid for the project box, with four M3 screws"),
+        Template("uno-plate", "Arduino Uno plate", "Base with a post for each screw of the board"),
+        Template("pi-plate", "Raspberry Pi plate", "Base with posts for a Raspberry Pi 4 or 5"),
+        Template("lcd-frame", "LCD frame", "Front panel for a 16 × 2 LCD, screwed from behind"),
+        Template(
+            "ultrasonic-mount", "Distance sensor mount", "An HC-SR04 slides in and looks ahead"
+        ),
+        Template("stepper-bracket", "Stepper bracket", "Fixes a NEMA 17 motor to a surface"),
+        Template("wall-hook", "Wall hook", "Hook with two screws, printed on its side"),
+        Template("phone-stand", "Phone stand", "Holds a phone upright on a desk"),
     )
 }
 
