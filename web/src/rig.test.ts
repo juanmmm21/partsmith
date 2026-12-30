@@ -91,6 +91,7 @@ const review = (issues: Issue[], rest: Partial<Review> = {}): Review => ({
   not_checked: ['loads'],
   reach_mm: null,
   motors: [],
+  standing: [],
   ...rest,
 })
 
@@ -103,7 +104,13 @@ test('the verdict never says more than what was checked', () => {
 })
 
 test('a stage that went well says so, and not that it is pending', () => {
-  for (const stage of ['coherence', 'assembly', 'wiring', 'loads', 'power', 'firmware', 'shopping', 'build'] as const) expect(done(stage, null)).not.toBe(PENDING[stage])
+  for (const stage of ['coherence', 'assembly', 'wiring', 'loads', 'stability', 'power', 'firmware', 'shopping', 'build'] as const) expect(done(stage, null)).not.toBe(PENDING[stage])
+})
+
+test('what stands says how far it can lean, by the one that falls first', () => {
+  const one = (tilt_deg: number | null) => ({ rests_on: ['foot'], weight_g: 9, tilt_deg, outside_mm: 0, loaded: false, angles: {} })
+  expect(done('stability', null, [one(40), one(25.9), one(null)])).toBe('It does not tip over by itself, and can lean up to 25°')
+  expect(done('stability', null, [one(null)])).toBe('It does not tip over by itself')
 })
 
 test('a motor says what it carries and what it can hold', () => {

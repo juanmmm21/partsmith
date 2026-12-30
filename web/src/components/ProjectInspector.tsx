@@ -237,7 +237,7 @@ function Checks({ review, scene, wiring, ready, picked, onPick }: ChecksProps) {
         {serious.map(row)}
         {review.checked.filter((stage) => !failed.has(stage)).map((stage) => (
           <li key={stage}>
-            <div className="finding"><Mark severity="ok" /><span>{done(stage, scene)}.</span></div>
+            <div className="finding"><Mark severity="ok" /><span>{done(stage, scene, review.standing)}.</span></div>
           </li>
         ))}
       </ul>

@@ -1,14 +1,15 @@
 /** Los textos de un proyecto: lo que se ha comprobado, lo que no y qué ha cambiado. */
 
-import type { Angles, Buy, Changes, Issue, MotorLoad, Need, ProjectScene, ProjectStage, Review, ShoppingList, WireLine } from './types.ts'
+import type { Angles, Buy, Changes, Issue, MotorLoad, Need, ProjectScene, ProjectStage, Review, ShoppingList, Standing, WireLine } from './types.ts'
 
 /** Lo que quiere decir que una etapa haya salido sin errores. */
-export function done(stage: ProjectStage, scene: ProjectScene | null): string {
+export function done(stage: ProjectStage, scene: ProjectScene | null, standing: Standing[] = []): string {
   if (stage === 'coherence') return 'The plan does not contradict itself'
   if (stage === 'wiring') return 'The wires join the right pins, and none is known to be too short'
   if (stage === 'power') return 'The supply, connectors and wires carry the working current'
   if (stage === 'build') return 'The steps can be done in that order'
   if (stage === 'loads') return 'The motors can lift the weight in every pose'
+  if (stage === 'stability') return `It does not tip over by itself${leans(standing)}`
   if (stage === 'firmware') return 'The program ran on a simulated board without mistakes'
   if (stage === 'shopping') return 'What to buy is counted from the plan'
   if (stage !== 'assembly') return PENDING[stage]
@@ -16,10 +17,18 @@ export function done(stage: ProjectStage, scene: ProjectScene | null): string {
   return moves ? 'Nothing takes the same place, and every joint makes its full travel' : 'Nothing takes the same place'
 }
 
+/** Lo que aguanta inclinado lo que antes vuelca. */
+function leans(standing: Standing[]): string {
+  const least = Math.min(...standing.map(({ tilt_deg }) => tilt_deg ?? Infinity))
+  // Hacia abajo: nunca se dice que aguanta más de lo calculado.
+  return Number.isFinite(least) ? `, and can lean up to ${Math.floor(least)}°` : ''
+}
+
 export const PENDING: Record<ProjectStage, string> = {
   coherence: 'Whether the plan contradicts itself',
   assembly: 'Whether everything fits and moves',
   loads: 'Whether the motors can hold the weight',
+  stability: 'Whether it stands without tipping over',
   wiring: 'Pins, voltages and cable lengths',
   power: 'Whether the supply and the wires carry the current',
   firmware: 'Whether the program of the board does what it should',

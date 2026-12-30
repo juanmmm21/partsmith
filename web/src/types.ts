@@ -85,6 +85,7 @@ export type ProjectStage =
   | 'coherence'
   | 'assembly'
   | 'loads'
+  | 'stability'
   | 'wiring'
   | 'power'
   | 'firmware'
@@ -144,6 +145,18 @@ export interface Review {
   not_checked: ProjectStage[]
   reach_mm: number | null
   motors: MotorLoad[]
+  standing: Standing[]
+}
+
+/** Cómo se tiene en pie algo que se apoya sin sujetar, en su peor postura. */
+export interface Standing {
+  rests_on: string[]
+  weight_g: number
+  /** Lo que se puede inclinar antes de volcar; nulo si son más de 60°. */
+  tilt_deg: number | null
+  outside_mm: number
+  loaded: boolean
+  angles: Angles
 }
 
 /** Lo que el peso le pide a un motor en su peor postura, en N·m. */
