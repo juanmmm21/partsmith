@@ -270,6 +270,17 @@ def test_a_component_of_the_project_can_be_named_in_fits(measure: Measure) -> No
     assert "no component called 'level-shifter'" in fits(measure(plate, expect=expect), ERROR)
 
 
+def test_a_project_is_measured_with_its_own_component(measure: Measure) -> None:
+    """Aunque el catálogo tenga otro con ese nombre: al crecer no puede cambiar una pieza."""
+    mounting = mounting_of(Project.model_validate(wired_meter()), "case")
+    (own,) = [unit for unit in mounting.units if unit.component == "level-shifter"]
+    alone = {"units": (own.model_copy(update={"component": "nema17"}),), "screws": (), "cables": ()}
+    named = mounting.model_copy(update=alone)
+    expect = Expectation(fits=(FitSpec(component="nema17", at=(0, 0, 3)),))
+    known = measure(box(60, 50, 3), expect=expect, requirements=Requirements(mounting=named))
+    assert "the Level shifter fits" in fits(known, OK)
+
+
 def test_the_kit_only_knows_the_body_it_is_making() -> None:
     for ask in (kit.room, lambda: kit.mounted("board")):
         with pytest.raises(NotFoundError, match="not being made for a body"):

@@ -18,6 +18,16 @@ from partsmith.mcp import create_server
 from partsmith.workshop import Workshop
 from test_designer import GOOD
 
+
+def _has_ipv6() -> bool:
+    try:
+        socket.create_server(("::1", 0), family=socket.AF_INET6).close()
+    except OSError:
+        return False
+    return True
+
+
+needs_ipv6 = pytest.mark.skipif(not _has_ipv6(), reason="this computer has no IPv6")
 SCRIPT = GOOD.split("```python\n")[1].split("```")[0]
 
 
@@ -86,6 +96,7 @@ def test_the_command_line(tmp_path: Path, capsys: Any, monkeypatch: Any) -> None
     ("options", "address"),
     [
         ([], "http://127.0.0.1:"),
+        pytest.param(["--host", "::1"], "http://[::1]:", marks=needs_ipv6),
         (["--host", "0.0.0.0"], "http://127.0.0.1:"),
         (["--host", "0.0.0.0", "--allow-host", "workshop"], "http://workshop:"),
     ],
@@ -94,13 +105,16 @@ def test_serving_says_where_it_is(tmp_path: Path, options: list[str], address: s
     """Arrancaba en silencio: quien lo probaba por primera vez no sabía si iba ni dónde mirar."""
     command = [sys.executable, "-m", "partsmith", "serve", "--port", "0", *options]
     environment = os.environ | {"PARTSMITH_HOME": str(tmp_path)}
+    # Con ella puesta, Python no guarda nada y no se vería si el aviso sale en el momento.
+    environment.pop("PYTHONUNBUFFERED", None)
     with subprocess.Popen(command, stdout=subprocess.PIPE, text=True, env=environment) as server:
         try:
             assert server.stdout is not None
             line = server.stdout.readline()
             assert line.startswith(f"partsmith is at {address}")
+            here = "[::1]" if "::1" in options else "127.0.0.1"
             port = int(line.split()[3].rsplit(":", 1)[1])
-            answer = httpx.get(f"http://127.0.0.1:{port}/api/parts", timeout=10)
+            answer = httpx.get(f"http://{here}:{port}/api/parts", timeout=10)
             assert (answer.status_code, answer.json()) == (200, [])
         finally:
             server.terminate()
