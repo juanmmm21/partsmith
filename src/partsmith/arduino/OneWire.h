@@ -48,7 +48,7 @@ class OneWire {
   void begin(int pin) {
     pin_ = pin;
     // Es una línea que los dos sueltan: nadie la fuerza a subir, así que no cuenta como mandar.
-    sim::use(pin);
+    sim::probe_at(pin);
   }
   int pin() const { return pin_; }
 
@@ -56,10 +56,11 @@ class OneWire {
     sim::spend(960);
     state_ = ROM;
     answer_.clear();
-    return pin_ >= 0;
+    return pin_ >= 0 && !sim::silent;
   }
   void write(uint8_t value, uint8_t = 0) {
     sim::spend(560);
+    if (sim::silent) return;
     if (skip_ > 0) {
       // Los tres bytes de los ajustes: las dos alarmas y la resolución.
       if (setting_) set(3 - skip_, value);
@@ -74,7 +75,7 @@ class OneWire {
   }
   uint8_t read() {
     sim::spend(560);
-    if (answer_.empty()) return probe().done() ? 0xff : 0;
+    if (answer_.empty()) return sim::silent || probe().done() ? 0xff : 0;
     const uint8_t one = answer_.front();
     answer_.pop_front();
     return one;
@@ -82,7 +83,7 @@ class OneWire {
   void read_bytes(uint8_t *into, uint16_t many) {
     for (int at = 0; at < many; at++) into[at] = read();
   }
-  uint8_t read_bit() { sim::spend(70); return probe().done(); }
+  uint8_t read_bit() { sim::spend(70); return sim::silent || probe().done(); }
   void write_bit(uint8_t) { sim::missing("OneWire.write_bit"); }
   void select(const uint8_t rom[8]) {
     write(0x55);
@@ -94,7 +95,7 @@ class OneWire {
   void target_search(uint8_t) { found_ = false; }
   bool search(uint8_t *rom, bool = true) {
     sim::spend(14000);
-    found_ = !found_;
+    found_ = !found_ && !sim::silent;
     if (found_) sim::rom_of(pin_, rom);
     return found_;
   }

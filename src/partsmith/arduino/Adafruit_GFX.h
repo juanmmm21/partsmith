@@ -112,7 +112,7 @@ class Adafruit_GFX : public Print {
         cut |= !in;
         seen |= x < width() && y < height() && next > 0 && y + 8 * glyph.down > 0;
       }
-      row = readable(row);
+      row = sim::readable(row);
       if (row.empty()) continue;
       if (cut && cut_.size() < 50 && cut_.insert(row).second) sim::say("cut", 0, row);
       if (seen) rows.push_back(row);
@@ -149,21 +149,6 @@ class Adafruit_GFX : public Print {
     // En negro sobre negro no se lee: es como se borra lo que había.
     if (ink_ == 0 && paper_ == 0 && !lit) glyphs_.erase({y_, x_});
     else glyphs_[{y_, x_}] = {code, across_, down_};
-  }
-
-  // Las letras de la pantalla son de un byte. Las que llegan en dos se dejan como se escribieron.
-  static std::string readable(const std::string &row) {
-    std::string text;
-    for (size_t at = 0; at < row.size(); at++) {
-      const uint8_t one = row[at], next = at + 1 < row.size() ? row[at + 1] : 0;
-      if (one >= 0xc2 && one <= 0xdf && next >= 0x80 && next <= 0xbf) {
-        text += row.substr(at++, 2);
-      } else {
-        text += one >= 0x20 && one < 0x7f ? char(one) : '?';
-      }
-    }
-    while (!text.empty() && text.back() == ' ') text.pop_back();
-    return text.substr(std::min(text.find_first_not_of(' '), text.size()));
   }
 
   int wide_, tall_, turn_ = 0;

@@ -7,12 +7,18 @@ from __future__ import annotations
 
 import math
 import types
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from typing import Any, Protocol
 
 
 class World(Protocol):
     now: int
+    #: Cuándo se mira lo escrito en una pantalla que no espera a `show`, y quién lo mira.
+    settles_at: float
+    settling: list[Callable[[], None]]
+
+    @property
+    def silent(self) -> bool: ...
 
     def say(self, kind: str, pin: int, value: object) -> None: ...
 
@@ -28,6 +34,15 @@ class Line(Protocol):
 
 
 world: World
+#: Cómo se llaman los ficheros de la pantalla de letras según la placa.
+_LCD_FILES = (
+    "lcd_api",
+    "i2c_lcd",
+    "machine_i2c_lcd",
+    "pico_i2c_lcd",
+    "esp8266_i2c_lcd",
+    "esp32_i2c_lcd",
+)
 
 
 # --- la sonda DS18B20, byte a byte ---------------------------------------------------------------
@@ -81,6 +96,7 @@ class OneWire:
 
     def __init__(self, pin: Line) -> None:
         self.pin = pin
+        world.say("probe", pin.number, "")
         self._probe = _probes.setdefault(pin.number, _Probe(pin.number))
         self._answer = bytearray()
         self._state, self._skip, self._setting = "", 0, False
@@ -89,17 +105,19 @@ class OneWire:
         world.spend(960)
         self._answer.clear()
         self._state = "rom"
-        return True
+        if required and world.silent:
+            raise OneWireError
+        return not world.silent
 
     def readbit(self) -> int:
         world.spend(70)
-        return int(self._probe.done)
+        return int(world.silent or self._probe.done)
 
     def readbyte(self) -> int:
         world.spend(560)
         if self._answer:
             return self._answer.pop(0)
-        return 0xFF if self._probe.done else 0
+        return 0xFF if world.silent or self._probe.done else 0
 
     def readinto(self, into: bytearray) -> None:
         for at in range(len(into)):
@@ -107,6 +125,8 @@ class OneWire:
 
     def writebyte(self, value: int) -> None:
         world.spend(560)
+        if world.silent:
+            return
         if self._skip:
             if self._setting:
                 self._probe.pad[5 - self._skip] = value
@@ -137,7 +157,7 @@ class OneWire:
 
     def scan(self) -> list[bytearray]:
         world.spend(14_000)
-        return [bytearray(self._probe.rom)]
+        return [] if world.silent else [bytearray(self._probe.rom)]
 
     def crc8(self, data: Sequence[int]) -> int:
         return crc8(data)
@@ -156,6 +176,7 @@ class DS18X20:
         self.ow.writebyte(0x44)
 
     def read_scratch(self, rom: Sequence[int]) -> bytearray:
+        self.ow.reset(True)
         self.ow.select_rom(rom)
         self.ow.writebyte(0xBE)
         pad = bytearray(9)
@@ -163,6 +184,7 @@ class DS18X20:
         return pad
 
     def write_scratch(self, rom: Sequence[int], data: Sequence[int]) -> None:
+        self.ow.reset(True)
         self.ow.select_rom(rom)
         self.ow.writebyte(0x4E)
         self.ow.write(data)
@@ -180,10 +202,13 @@ class _DHT:
 
     def __init__(self, pin: Line) -> None:
         self.pin = pin
+        world.say("probe", pin.number, "")
         self._celsius = self._humidity = 0.0
 
     def measure(self) -> None:
         world.spend(25_000)
+        if world.silent:
+            raise OSError(116, "ETIMEDOUT")
         number, parts = self.pin.number, self._parts
         celsius = world.sensed("temperature", number, self._cold, self._hot)
         humidity = world.sensed("humidity", number, self._dry, self._wet)
@@ -317,6 +342,81 @@ class SSD1306_SPI(_Screen):
                 world.say("mode", pin.number, 1)
 
 
+class I2cLcd:
+    """La pantalla de letras con los ficheros `lcd_api` e `i2c_lcd`, que parten solos las líneas."""
+
+    def __init__(self, i2c: Any, i2c_addr: int, num_lines: int, num_columns: int) -> None:
+        self.num_lines, self.num_columns = min(num_lines, 4), min(num_columns, 40)
+        self._last = ""
+        self._cut: set[str] = set()
+        self._full = False
+        world.spend(27_000)
+        world.settling.append(self._settle)
+        self.clear()
+
+    def clear(self) -> None:
+        self._cells = [[" "] * self.num_columns for _ in range(self.num_lines)]
+        self.move_to(0, 0)
+        world.spend(10_000)
+
+    def move_to(self, cursor_x: int, cursor_y: int) -> None:
+        self.cursor_x, self.cursor_y = cursor_x, cursor_y
+        world.settles_at = world.now + 20_000
+
+    def putstr(self, string: str) -> None:
+        lost = under = False
+        for one in string:
+            seen = self.cursor_x < self.num_columns and self.cursor_y < self.num_lines
+            # Tras la última fila sigue por la primera, encima de lo que hubiera.
+            lost |= one not in " \n" and (under or not seen)
+            row = self.cursor_y
+            self.putchar(one)
+            under |= self.cursor_y < row
+        text = _legible(string.replace("\n", " "))
+        if lost and text not in self._cut and len(self._cut) < 50:
+            self._cut.add(text)
+            world.say("cut", 0, text)
+
+    def putchar(self, char: str) -> None:
+        world.spend(1000)
+        x, y = self.cursor_x, self.cursor_y
+        if char != "\n":
+            if x < self.num_columns and y < self.num_lines:
+                self._cells[y][x] = char
+            x += 1
+        elif self._full:
+            # La fila llena ya ha saltado sola: este fin de línea no salta otra vez.
+            self._full = False
+        else:
+            x = self.num_columns
+        if x >= self.num_columns:
+            x, y = 0, y + 1
+            self._full = char != "\n"
+        self.move_to(x, 0 if y >= self.num_lines else y)
+
+    def custom_char(self, location: int, charmap: Sequence[int]) -> None:
+        world.spend(9000)
+
+    def _nothing(self) -> None:
+        world.spend(1000)
+
+    show_cursor = hide_cursor = blink_cursor_on = blink_cursor_off = _nothing
+    display_on = display_off = backlight_on = backlight_off = _nothing
+
+    def _settle(self) -> None:
+        whole = " | ".join(row for cells in self._cells if (row := _legible("".join(cells))))
+        if whole != self._last:
+            self._last = whole
+            world.say("screen", 0, whole)
+
+
+def _legible(row: str) -> str:
+    """Lo que se lee. El grado de esta pantalla es el 223: sale como «˚», que no es el «°»."""
+    return "".join(
+        "\u02da" if one == "\xdf" else one if one.isprintable() else "?" for one in row
+    ).strip()
+
+
 def modules(of: World) -> dict[str, types.ModuleType]:
     """Los módulos que un programa puede importar, en el mundo en que corre."""
     global world
@@ -326,6 +426,7 @@ def modules(of: World) -> dict[str, types.ModuleType]:
         "onewire": {"OneWire": OneWire, "OneWireError": OneWireError},
         "ds18x20": {"DS18X20": DS18X20},
         "dht": {"DHT11": DHT11, "DHT22": DHT22},
+        **{name: {"I2cLcd": I2cLcd, "LcdApi": I2cLcd} for name in _LCD_FILES},
         "ssd1306": {"SSD1306_I2C": SSD1306_I2C, "SSD1306_SPI": SSD1306_SPI},
     }
     found = {}

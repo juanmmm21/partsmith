@@ -20,6 +20,7 @@
 #include <string>
 #include <tuple>
 #include <type_traits>
+#include <utility>
 #include <vector>
 
 #define ARDUINO 10819
@@ -86,6 +87,8 @@ struct Input {
 inline uint64_t now = 0, stop = 10000000;
 inline double rest_analog = 0.5, rest_pulse = 0, rest_temperature = 20, rest_humidity = 50;
 inline int rest_level = -1;
+// Ninguna sonda contesta, como con un cable suelto.
+inline bool silent = false;
 inline std::deque<Input> inputs;
 inline std::map<int, double> analogs, pulses, temperatures, humidities;
 inline std::map<int, int> levels, modes, sent;
@@ -96,7 +99,12 @@ inline std::deque<std::string> requests;
 inline long lines = 0;
 inline bool busy = false;
 
+// Lo que escribe en una pantalla que no espera a `display` se mira cuando deja de cambiar.
+inline uint64_t settles_at = UINT64_MAX;
+inline std::vector<std::function<void()>> settling, closing;
+
 [[noreturn]] inline void finish(const char *how) {
+  for (const auto &last : std::exchange(closing, {})) last();
   printf("%llu\tend\t0\t%s\n", (unsigned long long)now / 1000, how);
   fflush(stdout);
   _exit(0);
@@ -121,6 +129,10 @@ inline void level(int pin, int value) {
 inline void spend(uint64_t us) {
   if (busy) return;  // Una interrupción no adelanta el reloj.
   const uint64_t until = now + us;
+  if (until >= settles_at) {
+    settles_at = UINT64_MAX;
+    for (const auto &one : settling) one();
+  }
   busy = true;
   while (!inputs.empty() && inputs.front().at <= until) {
     const Input one = inputs.front();
@@ -144,6 +156,12 @@ inline void use(int pin) {
     modes[pin] = -1;
     say("use", pin, "");
   }
+}
+
+// Una patilla donde el programa espera una sonda.
+inline void probe_at(int pin) {
+  use(pin);
+  say("probe", pin, "");
 }
 
 inline void drive(int pin) {
@@ -198,10 +216,29 @@ inline void load(const char *path) {
     else if (cells[1] == "rest-pulse") rest_pulse = atof(value.c_str());
     else if (cells[1] == "rest-temperature") rest_temperature = atof(value.c_str());
     else if (cells[1] == "rest-humidity") rest_humidity = atof(value.c_str());
+    else if (cells[1] == "rest-silent") silent = atof(value.c_str()) > 0;
     else if (cells[1] == "rest-level") rest_level = atoi(value.c_str());
     else inputs.push_back({strtoull(cells[0].c_str(), nullptr, 10), cells[1], atoi(cells[2].c_str()), value});
   }
   fclose(file);
+}
+
+// Las letras de las pantallas son de un byte. Las que llegan en dos se dejan como se escribieron, y
+// `degree` es el número con el que la pantalla dibuja el grado: sale como «˚», que no es el «°».
+inline std::string readable(const std::string &row, int degree = -1) {
+  std::string text;
+  for (size_t at = 0; at < row.size(); at++) {
+    const uint8_t one = row[at], next = at + 1 < row.size() ? row[at + 1] : 0;
+    if (one >= 0xc2 && one <= 0xdf && next >= 0x80 && next <= 0xbf) {
+      text += row.substr(at++, 2);
+    } else if (one == degree) {
+      text += "˚";
+    } else {
+      text += one >= 0x20 && one < 0x7f ? char(one) : '?';
+    }
+  }
+  while (!text.empty() && text.back() == ' ') text.pop_back();
+  return text.substr(std::min(text.find_first_not_of(' '), text.size()));
 }
 
 }  // namespace sim

@@ -46,6 +46,8 @@ class _World:
         self._lines: list[str] = []
         self._count = 0
         self._busy = False
+        self.settles_at = math.inf
+        self.settling: list[Callable[[], None]] = []
 
     def say(self, kind: str, pin: int, value: object) -> None:
         self._lines.append(f"{self.now // 1000}\t{kind}\t{pin}\t{value}\n")
@@ -71,6 +73,10 @@ class _World:
         if self._busy:
             return  # Una interrupción no adelanta el reloj.
         until = self.now + max(int(us), 1)
+        if until >= self.settles_at:
+            self.settles_at = math.inf
+            for one in self.settling:
+                one()
         self._busy = True
         while True:
             timer = min(self.timers, key=lambda one: one.next, default=None)
@@ -102,6 +108,11 @@ class _World:
             before, self.levels[pin] = self.levels.get(pin), int(float(value))
             if pin in self.pins and before != self.levels[pin]:
                 self.pins[pin].changed()
+
+    @property
+    def silent(self) -> bool:
+        """Ninguna sonda contesta, como con un cable suelto."""
+        return bool(self.rest["silent"])
 
     def sensed(self, kind: str, pin: int, low: float, high: float) -> float:
         """Un sensor no da más de lo que mide, diga lo que diga el mundo de la prueba."""
@@ -475,7 +486,11 @@ def main() -> None:
         world.say("missing" if ours else "error", _line(error), str(error)[:500])
         world.finish("error")
     except Exception as error:  # noqa: BLE001  # cualquier fallo del programa es una respuesta
-        text = f"{type(error).__name__}: {error}".replace("\n", " ").replace("\t", " ")
+        text = (
+            f"{type(error).__name__}: {error}".removesuffix(": ")
+            .replace("\n", " ")
+            .replace("\t", " ")
+        )
         world.say("error", _line(error), text[:500])
         world.finish("error")
     # Al acabar el programa, los temporizadores siguen vivos.

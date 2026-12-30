@@ -52,6 +52,7 @@ def told(*body: str, before: str, incoming: tuple[Incoming, ...] = (), world: st
 WORLDS = {
     "low": World("low", temperature=-1000, humidity=0),
     "high": World("high", temperature=1000, humidity=100),
+    "silent": World("silent", silent=True),
 }
 
 
@@ -232,6 +233,8 @@ def test_what_the_screen_says() -> None:
     )
     assert screens(outcome) == ["Hi | 12C", "Hi | 34C", "Hi", "", "7% FF 1.3"]
     assert trace(outcome, "cut")[0][2] == "7% FF 1.3"
+    # El grado de la pantalla de letras aquí es otro signo.
+    assert screens(drawn("oled.print((char)223); oled.display();")) == ["?"]
     # Solo a lo que se envía con `display` le ha dado tiempo a verse.
     assert screens(drawn('oled.print("Hi");')) == []
 
@@ -455,3 +458,230 @@ def test_the_extremes_of_a_humidity_sensor() -> None:
 def test_an_open_drain_does_not_send() -> None:
     outcome = ran("micropython", "from machine import Pin\nPin(4, Pin.OPEN_DRAIN)\n")
     assert trace(outcome, "mode") == [(0, 4, "2")]
+
+
+# --- la pantalla de letras -----------------------------------------------------------------------
+
+LCD = "#include <LiquidCrystal_I2C.h>\nLiquidCrystal_I2C lcd(0x27, 16, 2);\n"
+PYTHON_LCD = (
+    "import time\nfrom machine import I2C, Pin\nfrom i2c_lcd import I2cLcd\n"
+    "lcd = I2cLcd(I2C(0, scl=Pin(22), sda=Pin(21)), 0x27, 2, 16)\n"
+)
+
+
+def on_lcd(*body: str, before: str = LCD, start: str = "lcd.init(); lcd.backlight();") -> Outcome:
+    return ran("arduino", lines(start, *body, before=before))
+
+
+def values(outcome: Outcome, kind: str) -> list[str]:
+    return [value for _, _, value in trace(outcome, kind)]
+
+
+@needs_compiler
+def test_what_an_lcd_says() -> None:
+    outcome = on_lcd(
+        'lcd.print("Hi"); lcd.setCursor(3, 1); lcd.print(21.5, 1); lcd.print((char)223);',
+        # Lo que cambia sin dar tiempo a leerlo no se cuenta.
+        'delay(50); lcd.clear(); lcd.print("no"); lcd.setCursor(0, 0);',
+        'lcd.print("yes"); delay(50);',
+        "lcd.noDisplay(); delay(50); lcd.display(); delay(50); lcd.clear(); lcd.write(1);",
+    )
+    assert screens(outcome) == ["Hi | 21.5˚", "yes", "", "yes", "?"]
+    assert not trace(outcome, "slip", "cut")
+    # Tarda más de un segundo en arrancar.
+    assert trace(outcome, "screen")[0][0] in range(1060, 1100)
+    twenty = on_lcd(
+        *(f"lcd.setCursor({row}, {row}); lcd.print({row});" for row in range(4)),
+        'lcd.setCursor(0, 0); lcd.print("12345678901234567890x");',
+        before=LCD.replace("16, 2", "20, 4"),
+    )
+    # La primera fila sigue en la tercera, como en la memoria de la pantalla.
+    assert screens(twenty) == ["12345678901234567890 | 1 | x 2 | 3"]
+    assert values(twenty, "cut") == ["12345678901234567890x"]
+
+
+@needs_compiler
+def test_what_falls_off_an_lcd() -> None:
+    def cut(*body: str) -> list[str]:
+        return values(on_lcd(*body), "cut")
+
+    assert cut('lcd.print("1234567890123456  ");') == []
+    assert cut('lcd.setCursor(12, 1); lcd.print("21.5C");') == ["21.5C"]
+    assert cut('lcd.setCursor(0, 2); lcd.print("third");') == ["third"]
+    # Con más filas de la cuenta, la librería sí se queda en la última.
+    assert screens(on_lcd('lcd.setCursor(0, 3); lcd.print("last");')) == ["last"]
+    passing = on_lcd(
+        'lcd.print("a text for passing by"); delay(50); lcd.scrollDisplayLeft(); delay(50);',
+        "lcd.scrollDisplayRight(); lcd.scrollDisplayRight(); delay(50); lcd.home();",
+    )
+    assert screens(passing) == [
+        "a text for passi",
+        "text for passin",
+        "a text for pass",
+        "a text for passi",
+    ]
+    assert not trace(passing, "cut")
+    # Lo que no cabe en las 40 casillas de una fila sigue en la otra.
+    assert screens(on_lcd(f'lcd.print("{"x" * 41}y");')) == [f"{'x' * 16} | xy"]
+
+
+@needs_compiler
+def test_the_usual_slips_with_an_lcd() -> None:
+    (early,) = values(on_lcd('lcd.print("Hi");', start="lcd.backlight();"), "slip")
+    assert "call `init()` first" in early
+    (dark,) = values(on_lcd('lcd.print("Hi");', start="lcd.init();"), "slip")
+    assert "call `backlight()`" in dark
+    assert not trace(on_lcd(start="lcd.init();"), "slip")
+    lit = "lcd.init(); lcd.setBacklight(1); lcd.noBacklight();"
+    assert not trace(on_lcd('lcd.print("Hi");', start=lit), "slip")
+    (ends,) = values(on_lcd('lcd.println("Hi"); lcd.println("Hi");'), "slip")
+    assert "instead of `println`" in ends
+    drawn_first = "byte bell[8] = {4, 14}; lcd.createChar(0, bell);"
+    lost = on_lcd(drawn_first, 'lcd.print("Hi");')
+    assert "call `setCursor`" in values(lost, "slip")[0]
+    assert screens(lost) == []
+    fine = on_lcd(drawn_first, "lcd.setCursor(0, 0);", 'lcd.print("Hi");')
+    assert (screens(fine), values(fine, "slip")) == (["Hi"], [])
+    # Las patillas son las del bus.
+    outcome = on_lcd(start="Wire.begin(21, 22); lcd.init();")
+    assert [pin for _, pin, _ in trace(outcome, "mode")] == [21, 22]
+    assert trace(on_lcd(), "default") == [(0, 0, "I2C")]
+    source = lines("lcd.init(); lcd.autoscroll();", before=LCD)
+    (outcome,) = run_program(Program("arduino", source, ""), [World("half")])
+    assert "`autoscroll` of an LCD" in outcome.unknown
+
+
+def test_an_lcd_in_micropython() -> None:
+    def shown(*body: str) -> tuple[list[str], list[str]]:
+        outcome = ran("micropython", PYTHON_LCD + "\n".join((*body, "time.sleep(1)")))
+        return screens(outcome), values(outcome, "cut")
+
+    assert shown("lcd.putstr('Hi\\n21.5' + chr(223) + 'C')") == (["Hi | 21.5˚C"], [])
+    # La fila llena salta sola, y el fin de línea que viene detrás no salta otra vez.
+    full = "1234567890123456"
+    assert shown(f"lcd.putstr('{full}\\nab\\n')", "lcd.putstr('X')") == (
+        ["X234567890123456 | ab"],
+        [],
+    )
+    assert shown(f"lcd.putstr('{full}{full}')") == ([f"{full} | {full}"], [])
+    assert shown(f"lcd.putstr('{full}{full}x')") == ([f"x{full[1:]} | {full}"], [full + full + "x"])
+    assert shown(f"lcd.putstr('{full}{full}x ')")[1] == [full + full + "x"]
+    assert shown("lcd.move_to(16, 0)", "lcd.putstr('g')") == ([], ["g"])
+    # Tras la primera letra perdida, la librería vuelve a la primera fila.
+    assert shown("lcd.move_to(0, 2)", "lcd.putstr('gone')") == (["one"], ["gone"])
+    assert shown("lcd.move_to(14, 1)", "lcd.putchar('a')", "time.sleep(1)", "lcd.clear()") == (
+        ["a", ""],
+        [],
+    )
+    assert shown("lcd.custom_char(0, bytes(8))", "lcd.putchar(chr(0))", "lcd.hide_cursor()") == (
+        ["?"],
+        [],
+    )
+
+
+def test_an_lcd_in_a_project() -> None:
+    def warned(text: str) -> list[str]:
+        return said(measuring(PYTHON_LCD + f"lcd.putstr({text})\ntime.sleep(1)\n"), WARNING)
+
+    assert not any("the screen has no" in one for one in warned("'20' + chr(223)"))
+    assert any("the screen has no °:" in one for one in warned("'20°' + chr(223)"))
+    assert any("does not fit" in one and "'xxx" in one for one in warned("'x' * 40"))
+
+
+@needs_compiler
+def test_a_slip_with_an_lcd_in_a_project() -> None:
+    source = LCD + 'void setup() { lcd.init(); lcd.print("Hi"); }\nvoid loop() { delay(9); }\n'
+    messages = [one for one in said(turning(source), WARNING) if "light of the LCD" in one]
+    assert len(messages) == 1
+
+
+# --- una sonda que no contesta -------------------------------------------------------------------
+
+
+@needs_compiler
+def test_a_silent_probe_in_arduino() -> None:
+    answers = "uint8_t rom[8] = {40}, pad[9];"
+    assert (
+        told(
+            answers,
+            "say(line.reset()); say(line.search(rom)); say(line.read_bit()); line.skip();",
+            "line.write(0xBE); say(line.read());",
+            "probe.begin(); say(probe.getDeviceCount()); probe.requestTemperatures();",
+            "say(probe.isConversionComplete()); say(probe.isConnected(rom));",
+            "say(probe.getAddress(rom, 0)); say(probe.setResolution(rom, 9));",
+            "say(probe.getTempC(rom)); say(probe.getTempCByIndex(0));",
+            "say(probe.getTempFByIndex(0));",
+            before=CELSIUS,
+            world="silent",
+        )
+        == "0 0 1 255 0 1 0 0 0 -127.00 -127.00 -196.60"
+    )
+    before = "#include <DHT.h>\n#include <OneWire.h>\nDHT a(4, DHT22);\n" + OLED
+    body = "a.begin(); say(a.read()); say(a.readTemperature()); say(a.readHumidity());"
+    assert told(body, before=before, world="silent") == "0 nan nan"
+    assert told(body, before=before) == "1 20.00 50.00"
+    outcome = ran("arduino", lines("a.begin();", before=before + "OneWire line(5);\n"))
+    assert sorted(pin for _, pin, _ in trace(outcome, "probe")) == [4, 5]
+
+
+def test_a_silent_probe_in_micropython() -> None:
+    source = PYTHON_OLED + (
+        "import dht, ds18x20, onewire\n"
+        "wire = onewire.OneWire(Pin(4))\nds = ds18x20.DS18X20(wire)\n"
+        "said = [ds.scan(), wire.reset(), wire.readbit(), wire.readbyte()]\n"
+        "for one in (ds.convert_temp, lambda: ds.read_temp(b'12345678'),\n"
+        "            lambda: ds.write_scratch(b'12345678', b'123')):\n"
+        "    try:\n        one()\n    except onewire.OneWireError:\n        said.append('no')\n"
+        "try:\n    dht.DHT22(Pin(5)).measure()\nexcept OSError as error:\n"
+        "    said.append(error.args[0])\n"
+        "oled.text(' '.join(map(str, said)), 0, 0)\noled.show()\n"
+    )
+    outcome = ran("micropython", source, world=WORLDS["silent"])
+    assert screens(outcome) == ["[] False 1 255 no no no 116"]
+    assert [pin for _, pin, _ in trace(outcome, "probe")] == [4, 5]
+
+
+READING = (
+    "import ds18x20, onewire, time",
+    "ds = ds18x20.DS18X20(onewire.OneWire(Pin(2)))",
+    "def read():",
+    "    ds.convert_temp()",
+    "    time.sleep(1)",
+    "    return ds.read_temp(ds.scan()[0])",
+)
+
+
+def test_a_program_that_a_loose_wire_stops() -> None:
+    def quiet(*body: str) -> list[str]:
+        return [one for one in said(screened(*READING, *body), WARNING) if "no probe" in one]
+
+    (stops,) = quiet("oled.text(str(read()), 0, 0)", "oled.show()")
+    assert (
+        "stops for good with no probe answering, as with a loose wire: OneWireError (line" in stops
+    )
+    catch = ("try:", "    text = str(read())", "except onewire.OneWireError:", "    text = {}")
+    show = ("oled.text(text, 0, 0)", "oled.show()")
+    (false,) = quiet(*catch[:3], catch[3].format("'T -127.0 C'"), *show)
+    assert "the screen shows 'T -127.0 C' as if it were a reading" in false
+    assert quiet(*catch[:3], catch[3].format("'nan C'"), *show)
+    for honest in ("'No probe'", "'-12.7'", "'-1270'", "'0-127'", "'banana'"):
+        assert quiet(*catch[:3], catch[3].format(honest), *show) == []
+    (unknown,) = quiet(*catch[:3], "    import nowhere", *show)
+    assert "with no probe answering is not checked: partsmith does not imitate nowhere" in unknown
+
+
+def test_what_it_shows_without_probes_is_kept() -> None:
+    body = (
+        "try:",
+        "    text = str(read())",
+        "except onewire.OneWireError:",
+        "    text = 'No probe'",
+    )
+    behaviour = tried(screened(*READING, *body, "oled.text(text, 0, 0)", "oled.show()"))
+    assert (behaviour.screens[-1].world, behaviour.screens[-1].text) == (
+        "no probe answering",
+        "No probe",
+    )
+    # Sin sondas en el programa no hay un cuarto ensayo.
+    plain = tried(screened("oled.text('Hi', 0, 0)", "oled.show()"))
+    assert "no probe answering" not in [one.world for one in plain.screens]

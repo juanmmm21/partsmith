@@ -12,7 +12,7 @@ class DHT {
  public:
   DHT(uint8_t pin, uint8_t type, uint8_t = 6) : pin_(pin), type_(type) {}
   void begin(uint8_t = 55) {
-    sim::use(pin_);
+    sim::probe_at(pin_);
     last_ = int64_t(sim::now) - 2000000;
   }
   // Entre dos medidas tienen que pasar dos segundos: antes devuelve la anterior, o nada.
@@ -20,7 +20,8 @@ class DHT {
     if (!force && int64_t(sim::now) - last_ < 2000000) return read_;
     sim::spend(25000);
     last_ = sim::now;
-    read_ = true;
+    read_ = !sim::silent;
+    if (!read_) return false;
     // Lo que mide cada uno según su hoja: de qué a qué temperatura y humedad, y con qué finura.
     struct Range { double cold, hot, dry, wet, step; };
     const Range one = type_ == DHT11   ? Range{0, 50, 20, 80, 1}

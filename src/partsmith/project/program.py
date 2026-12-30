@@ -178,10 +178,13 @@ class World:
     #: Grados y tanto por ciento. Cada sensor los deja en lo que puede medir.
     temperature: float | None = None
     humidity: float | None = None
+    #: Ninguna sonda contesta, como con un cable suelto.
+    silent: bool = False
 
     def rest(self) -> dict[str, float | None]:
         kinds = ("analog", "level", "pulse", "temperature", "humidity")
-        return {kind: getattr(self, kind) for kind in kinds}
+        rest = {kind: getattr(self, kind) for kind in kinds}
+        return rest | {"silent": 1.0 if self.silent else None}
 
 
 @dataclass(frozen=True, slots=True)
@@ -350,6 +353,7 @@ def _headers() -> dict[str, bytes]:
     return {one.name: one.read_bytes() for one in folder.iterdir() if one.name.endswith(".h")}
 
 
+@functools.lru_cache(maxsize=4)
 def _compiled(program: Program) -> bytes | Outcome:
     tools = _toolchain()
     if tools is None:

@@ -57,6 +57,12 @@ _WORLDS = (
         humidity=100,
     ),
 )
+#: Solo si el programa busca alguna sonda. Lo demás ya se ha visto en los otros.
+_SILENT = World("no probe answering", silent=True)
+#: Lo que dan las librerías en vez de una medida: a quien lo lee le parecerá una.
+_NO_READING = re.compile(r"(?i)(?<![\d.])-(?:127(?:\.0+)?|196\.6\d*)(?![\d.])|\bnan\b")
+#: El grado de una pantalla de letras, que tiene su propio número y se ve bien.
+_LCD_DEGREE = "\u02da"
 
 
 #: Pantallas distintas que se enseñan de cada una de las veces que se ejecuta.
@@ -146,6 +152,8 @@ class _Seen:
     wrote: bool = False
     blank: bool = False
     screens: list[Shown] = field(default_factory=list)
+    #: Despistes con la librería de la pantalla, ya contados con sus palabras.
+    slips: dict[str, None] = field(default_factory=dict)
     #: Lo que no cabe en la pantalla, y en qué mundo.
     cut: dict[str, str] = field(default_factory=dict)
 
@@ -197,11 +205,12 @@ class _Checker:
         for world, outcome in zip(_WORLDS, outcomes, strict=True):
             for event in outcome.events:
                 self._watch(event, world, seen)
+        quiet = list(self._without_probes(program, outcomes, seen))
         judged = [*self._pins(seen), *self._joints(seen)]
         # Fuera de su recorrido ya hay algo que arreglar, y la postura no sería esa.
         if not judged:
             judged += self._hits(seen)
-        issues = [*judged, *self._screen(seen), *self._not_seen(seen)]
+        issues = [*judged, *quiet, *self._screen(seen), *self._not_seen(seen)]
         moves = tuple(
             Moved(
                 joint=name,
@@ -217,6 +226,43 @@ class _Checker:
             screens=_first_screens(seen.screens),
             counted=moved and not self._unnumbered,
         )
+
+    def _without_probes(
+        self, program: Program, outcomes: list[Outcome], seen: _Seen
+    ) -> Iterator[Issue]:
+        """Lo mismo con las sondas sueltas: es el cable que antes falla, y nadie lo ve."""
+        board = self._firmware.board
+        if not any(event.kind == "probe" for one in outcomes for event in one.events):
+            return
+        (outcome,) = run_program(program, (_SILENT,))
+        at = f" (line {outcome.line})" if outcome.line else ""
+        if outcome.unknown:
+            text = (
+                f"what the firmware does with {_SILENT.name} is not checked: {outcome.unknown}{at}"
+            )
+            yield _issue(Severity.WARNING, text, board)
+            return
+        if outcome.error:
+            yield _issue(
+                Severity.WARNING,
+                f"the firmware stops for good with {_SILENT.name}, as with a loose wire: "
+                f"{outcome.error}{at}. Catch it, leave what it drives safe and try again",
+                board,
+            )
+            return
+        before = len(seen.screens)
+        for event in outcome.events:
+            self._watch(event, _SILENT, seen)
+        shown = next(
+            (one.text for one in seen.screens[before:] if _NO_READING.search(one.text)), ""
+        )
+        if shown:
+            yield _issue(
+                Severity.WARNING,
+                f"with {_SILENT.name}, the screen shows {shown!r} as if it were a reading: say "
+                "instead that the probe does not answer",
+                board,
+            )
 
     def _incoming(self) -> Iterator[Incoming]:
         known = {
@@ -266,6 +312,8 @@ class _Checker:
         if event.kind == "screen":
             shown = Shown(at=round(event.ms / 1000, 1), world=world.name, text=event.value)
             seen.screens.append(shown)
+        if event.kind == "slip":
+            seen.slips.setdefault(event.value)
         if event.kind == "cut":
             seen.cut.setdefault(event.value, world.name)
 
@@ -364,6 +412,8 @@ class _Checker:
 
     def _screen(self, seen: _Seen) -> Iterator[Issue]:
         board = self._firmware.board
+        for slip in seen.slips:
+            yield _issue(Severity.WARNING, slip, board)
         if seen.blank:
             yield _issue(
                 Severity.WARNING,
@@ -387,7 +437,9 @@ class _Checker:
                 board,
             )
         texts = [*(one.text for one in seen.screens), *seen.cut]
-        strange = sorted({letter for text in texts for letter in text if not letter.isascii()})
+        strange = sorted(
+            {letter for text in texts for letter in text if not letter.isascii()} - {_LCD_DEGREE}
+        )
         if strange:
             yield _issue(
                 Severity.WARNING,
