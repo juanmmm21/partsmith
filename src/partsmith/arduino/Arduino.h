@@ -12,10 +12,14 @@
 #include <unistd.h>
 
 #include <algorithm>
+#include <cmath>
 #include <deque>
 #include <functional>
 #include <map>
+#include <set>
 #include <string>
+#include <tuple>
+#include <type_traits>
 #include <vector>
 
 #define ARDUINO 10819
@@ -80,10 +84,10 @@ struct Input {
 };
 
 inline uint64_t now = 0, stop = 10000000;
-inline double rest_analog = 0.5, rest_pulse = 0;
+inline double rest_analog = 0.5, rest_pulse = 0, rest_temperature = 20, rest_humidity = 50;
 inline int rest_level = -1;
 inline std::deque<Input> inputs;
-inline std::map<int, double> analogs, pulses;
+inline std::map<int, double> analogs, pulses, temperatures, humidities;
 inline std::map<int, int> levels, modes, sent;
 inline std::map<int, std::pair<long, long>> pwms;
 inline std::map<int, std::pair<void (*)(), int>> interrupts;
@@ -126,6 +130,8 @@ inline void spend(uint64_t us) {
     if (one.kind == "http") requests.push_back(one.value);
     if (one.kind == "analog") analogs[one.pin] = atof(one.value.c_str());
     if (one.kind == "pulse") pulses[one.pin] = atof(one.value.c_str());
+    if (one.kind == "temperature") temperatures[one.pin] = atof(one.value.c_str());
+    if (one.kind == "humidity") humidities[one.pin] = atof(one.value.c_str());
     if (one.kind == "level") level(one.pin, atoi(one.value.c_str()));
   }
   busy = false;
@@ -154,6 +160,24 @@ inline void pwm(int pin, double high_us, double period_us) {
   say("pwm", pin, std::to_string(now_is.first) + " " + std::to_string(now_is.second));
 }
 
+// Algo que la placa tiene y aquí no: con lo que sigue ya no se podría juzgar nada.
+[[noreturn]] inline void missing(const char *what) {
+  say("missing", 0, what);
+  finish("missing");
+}
+
+inline double sensed(const std::map<int, double> &known, int pin, double rest, double low, double high) {
+  const auto found = known.find(pin);
+  return std::min(std::max(found == known.end() ? rest : found->second, low), high);
+}
+// Un sensor no da más de lo que mide, diga lo que diga el mundo de la prueba.
+inline double temperature(int pin, double low, double high) {
+  return sensed(temperatures, pin, rest_temperature, low, high);
+}
+inline double humidity(int pin, double low, double high) {
+  return sensed(humidities, pin, rest_humidity, low, high);
+}
+
 inline void load(const char *path) {
   FILE *file = fopen(path, "r");
   if (!file) return;
@@ -172,6 +196,8 @@ inline void load(const char *path) {
     if (cells[1] == "stop") stop = strtoull(cells[0].c_str(), nullptr, 10);
     else if (cells[1] == "rest-analog") rest_analog = atof(value.c_str());
     else if (cells[1] == "rest-pulse") rest_pulse = atof(value.c_str());
+    else if (cells[1] == "rest-temperature") rest_temperature = atof(value.c_str());
+    else if (cells[1] == "rest-humidity") rest_humidity = atof(value.c_str());
     else if (cells[1] == "rest-level") rest_level = atoi(value.c_str());
     else inputs.push_back({strtoull(cells[0].c_str(), nullptr, 10), cells[1], atoi(cells[2].c_str()), value});
   }
@@ -300,7 +326,9 @@ class String {
   explicit String(unsigned long value, int base = 10) { number(value, base); }
   explicit String(double value, int digits = 2) {
     char text[64];
-    snprintf(text, sizeof text, "%.*f", digits, value);
+    // En el PC, un NaN puede llevar signo; en la placa, no.
+    if (std::isnan(value)) strcpy(text, "nan");
+    else snprintf(text, sizeof text, "%.*f", digits, value);
     s_ = text;
   }
   const char *c_str() const { return s_.c_str(); }
@@ -381,15 +409,52 @@ class Print {
  public:
   virtual ~Print() {}
   virtual size_t write(uint8_t) { sim::spend(1); return 1; }
-  size_t write(const uint8_t *, size_t many) { sim::spend(1); return many; }
-  size_t write(const char *text) { return strlen(text); }
-  template <class T> size_t print(const T &) { sim::spend(1); return 1; }
-  template <class T> size_t print(const T &, int) { sim::spend(1); return 1; }
-  template <class T> size_t println(const T &) { sim::spend(1); return 1; }
-  template <class T> size_t println(const T &, int) { sim::spend(1); return 1; }
-  size_t println() { sim::spend(1); return 1; }
-  __attribute__((format(printf, 2, 3))) int printf(const char *, ...) { sim::spend(1); return 1; }
+  virtual size_t write(const uint8_t *, size_t many) { sim::spend(1); return many; }
+  size_t write(const char *text) { return send(text); }
+  template <class T> size_t print(const T &value) { return send(shown(value)); }
+  template <class T> size_t print(const T &value, int how) { return send(shown(value, how)); }
+  template <class T> size_t println(const T &value) { return send(shown(value) + "\r\n"); }
+  template <class T> size_t println(const T &value, int how) {
+    return send(shown(value, how) + "\r\n");
+  }
+  size_t println() { return send("\r\n"); }
+  __attribute__((format(printf, 2, 3))) int printf(const char *format, ...) {
+    char text[1024];
+    va_list all;
+    va_start(all, format);
+    vsnprintf(text, sizeof text, format, all);
+    va_end(all);
+    return send(text);
+  }
   void flush() {}
+
+ private:
+  size_t send(const String &text) {
+    return write(reinterpret_cast<const uint8_t *>(text.c_str()), text.length());
+  }
+  template <class T, class = void> struct Tells : std::false_type {};
+  template <class T>
+  struct Tells<T, std::void_t<decltype(std::declval<const T &>().toString())>> : std::true_type {};
+
+  template <class T> static String shown(const T &value) {
+    if constexpr (std::is_same_v<T, String>) return value;
+    else if constexpr (std::is_same_v<T, char>) return String(value);
+    else if constexpr (std::is_convertible_v<const T &, const char *>)
+      return String(static_cast<const char *>(value));
+    else if constexpr (std::is_arithmetic_v<T> || std::is_enum_v<T>)
+      return shown(value, std::is_floating_point_v<T> ? 2 : 10);
+    else if constexpr (Tells<T>::value) return value.toString();
+    else return "";
+  }
+  template <class T> static String shown(const T &value, int how) {
+    if constexpr (std::is_floating_point_v<T>) return String(double(value), how);
+    else if constexpr (std::is_enum_v<T>) return String(long(value), how);
+    else if constexpr (std::is_integral_v<T>) {
+      String text = std::is_signed_v<T> && how == 10 ? String(long(value)) : String((unsigned long)(value), how);
+      text.toUpperCase();
+      return text;
+    } else return shown(value);
+  }
 };
 
 class Stream : public Print {
